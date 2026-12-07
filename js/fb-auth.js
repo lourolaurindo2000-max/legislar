@@ -6,11 +6,6 @@
  *   Smart TV          -> tv@camara-almadina.app          (senha da TV)
  * Para quem usa, nada muda depois disso: as senhas de cada tela continuam as mesmas.
  *
- * Smart TV NOVA (sem senha, 07/12/2026): na tela de liberação, botão "É uma Smart TV". A TV entra como
- * usuário anônimo e fica esperando; no notebook da Mesa (conta mesa@) aparece "Nova Smart TV pedindo
- * acesso" com Liberar/Recusar. As regras do banco só deixam a TV anônima ler/gravar depois de aprovada
- * (pld_tvs/liberadas/{uid} = true).
- *
  * Enquanto o login do aparelho não termina de carregar, as leituras/gravações das páginas esperam
  * (assim, com o banco fechado, nada é pedido sem login). Páginas dentro do quadro da TV não mostram a tela de liberação.
  * ES5 — a Smart TV antiga também carrega este arquivo.
@@ -34,21 +29,14 @@
     try { if (localStorage.getItem('pld_tv') === '1' && !(navigator.maxTouchPoints > 0)) return true; } catch (e) {}
     return false;
   }
-  // Parece TV: navegador de TV, ou aparelho sem toque e sem mouse/touchpad (só controle remoto)
-  function pareceTV() {
-    if (ehTV()) return true;
-    try { return !(navigator.maxTouchPoints > 0) && !W.matchMedia('(any-pointer: fine)').matches && !/Android.*Mobile|iPhone|iPad|iPod/i.test(navigator.userAgent || ''); } catch (e) { return false; }
-  }
   function ehNotebook() {
     if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')) return false;
     try { return W.matchMedia('(any-pointer: fine)').matches; } catch (e) { return false; }
   }
-  var tvAprovada = false;
-  function codigoTV(uid) { return String(uid || '').slice(-4).toUpperCase(); }
   function contaPadrao() { return ehTV() ? 'tv' : (ehNotebook() ? 'mesa' : 'vereadores'); }
 
   // ---------- fila: leituras e gravações esperam o login do aparelho carregar ----------
-  var pronto = false, fila = [], onceOrig = null;   // onceOrig: leitura sem esperar a fila (conferir a TV)
+  var pronto = false, fila = [];
   function liberarFila() {
     if (pronto) return;
     pronto = true;
@@ -81,7 +69,6 @@
       }
       return off0.apply(this, arguments);
     };
-    onceOrig = Q.once;
     Q.once = adiarPromessa(Q.once);
     ['set', 'update', 'remove', 'transaction', 'setPriority', 'setWithPriority'].forEach(function (m) { if (R[m]) R[m] = adiarPromessa(R[m]); });
     try {
@@ -93,16 +80,8 @@
   // ---------- tela "Liberar este aparelho" ----------
   var tela = null;
   function esconderTela() { if (tela && tela.parentNode) tela.parentNode.removeChild(tela); tela = null; }
-  var tvAuto = false;
   function mostrarTela(auth) {
     if (tela || emQuadro()) return;
-    // Smart TV: sem tela de senha — pede direto ao notebook da Mesa (se falhar, mostra a tela normal)
-    if (!tvAuto && pareceTV()) {
-      tvAuto = true;
-      try { localStorage.setItem('pld_tv', '1'); } catch (e) {}
-      auth.signInAnonymously().then(null, function () { mostrarTela(auth); });
-      return;
-    }
     if (PERMITIR_DEPOIS) { try { if (sessionStorage.getItem('pld_auth_depois') === '1') return; } catch (e) {} }
     if (!D.body) { D.addEventListener('DOMContentLoaded', function () { mostrarTela(auth); }); return; }
     var conta = contaPadrao();
@@ -120,8 +99,6 @@
       '<input id="pldAuthSenha" type="password" placeholder="Senha" style="width:100%;box-sizing:border-box;background:#0a1022;color:#eef2fb;border:1px solid #2a3766;border-radius:10px;padding:13px;font-size:19px;text-align:center">' +
       '<div id="pldAuthErro" style="color:#f87171;min-height:22px;margin-top:8px;font-weight:600;font-size:14px"></div>' +
       '<button type="submit" id="pldAuthOk" style="width:100%;margin-top:6px;background:#e6b955;color:#0a1022;border:0;border-radius:10px;padding:13px;font-size:17px;font-weight:700;cursor:pointer">Liberar</button>' +
-      '<div style="margin-top:16px;padding-top:14px;border-top:1px solid #2a3766;color:#9aa6c6;font-size:14px">Smart TV nova? Não precisa de senha:</div>' +
-      '<button type="button" id="pldAuthTV" style="width:100%;margin-top:8px;background:#1d2a52;color:#eef2fb;border:1px solid #e6b955;border-radius:10px;padding:12px;font-size:16px;font-weight:700;cursor:pointer">&#128250; É uma Smart TV &mdash; pedir ao notebook da Mesa</button>' +
       (PERMITIR_DEPOIS ? '<button type="button" id="pldAuthDepois" style="margin-top:12px;background:none;border:0;color:#9aa6c6;text-decoration:underline;font-size:14px;cursor:pointer">Agora não</button>' : '') +
       '</form>';
     D.body.appendChild(tela);
@@ -129,16 +106,6 @@
     sel.onchange = function () { D.getElementById('pldAuthDica').textContent = 'Só na primeira vez. Digite ' + CONTAS[sel.value].dica + '.'; pw.focus(); };
     try { pw.focus(); } catch (e) {}
     if (PERMITIR_DEPOIS) D.getElementById('pldAuthDepois').onclick = function () { try { sessionStorage.setItem('pld_auth_depois', '1'); } catch (e) {} esconderTela(); };
-    D.getElementById('pldAuthTV').onclick = function () {
-      var b = this; b.disabled = true; err.textContent = ''; b.textContent = 'Enviando pedido…';
-      try { localStorage.setItem('pld_tv', '1'); } catch (e) {}
-      auth.signInAnonymously().then(null, function (x) {
-        b.disabled = false; b.innerHTML = '&#128250; É uma Smart TV &mdash; pedir ao notebook da Mesa';
-        var c = (x && x.code) || '';
-        err.textContent = /network/.test(c) ? 'Sem internet. Tente de novo.' :
-          /operation-not-allowed|admin-restricted/.test(c) ? 'Liberação de TV sem senha ainda não foi ativada no Firebase.' : 'Não foi possível pedir (' + c + ').';
-      });
-    };
     D.getElementById('pldAuthForm').onsubmit = function (e) {
       if (e && e.preventDefault) e.preventDefault();
       if (!pw.value) { err.textContent = 'Digite a senha.'; return false; }
@@ -158,63 +125,6 @@
     };
   }
 
-  // ---------- Smart TV anônima: espera o notebook da Mesa liberar ----------
-  var espera = null;
-  function esperarAprovacao(db, u) {
-    if (espera || emQuadro()) return;
-    esconderTela();
-    if (!D.body) { D.addEventListener('DOMContentLoaded', function () { esperarAprovacao(db, u); }); return; }
-    var cod = codigoTV(u.uid);
-    espera = D.createElement('div');
-    espera.id = 'pldTvEspera';
-    espera.setAttribute('style', 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483000;background:#060c1c;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;font-family:Segoe UI,Tahoma,sans-serif;color:#eef2fb;text-align:center;padding:20px');
-    espera.innerHTML = '<div style="max-width:760px"><div style="font-size:60px">&#128250;</div>' +
-      '<div style="font-size:36px;font-weight:700;margin:10px 0">Aguardando liberação</div>' +
-      '<div style="font-size:24px;color:#9aa6c6">No notebook da Mesa, abra o PLD e clique em <b style="color:#e6b955">Liberar</b> no aviso da nova Smart TV.</div>' +
-      '<div style="font-size:22px;color:#9aa6c6;margin-top:22px">Código desta TV</div>' +
-      '<div style="font-size:64px;font-weight:800;letter-spacing:10px;color:#e6b955">' + cod + '</div></div>';
-    D.body.appendChild(espera);
-    db.ref('pld_tvs/pedidos/' + u.uid).set({ em: Date.now(), codigo: cod, aparelho: String(navigator.userAgent || '').slice(0, 180) });
-    db.ref('pld_tvs/liberadas/' + u.uid).on('value', function (s) {
-      if (s.val() === true) { espera.innerHTML = '<div style="font-size:40px;font-weight:700;color:#e6b955">TV liberada!</div>'; setTimeout(function () { location.reload(); }, 800); }
-    });
-  }
-
-  // ---------- notebook da Mesa: aviso "Nova Smart TV pedindo acesso" ----------
-  var vigiando = false;
-  function vigiarPedidos(db) {
-    if (vigiando || emQuadro()) return;
-    vigiando = true;
-    var caixa = null;
-    db.ref('pld_tvs/pedidos').on('value', function (s) {
-      var v = s.val() || {}, lista = [], k;
-      for (k in v) if (v[k] && v[k].em > Date.now() - 24 * 3600 * 1000) lista.push({ uid: k, codigo: v[k].codigo || codigoTV(k) });
-      if (caixa && caixa.parentNode) caixa.parentNode.removeChild(caixa);
-      caixa = null;
-      if (!lista.length) return;
-      if (!D.body) return;
-      caixa = D.createElement('div');
-      caixa.setAttribute('style', 'position:fixed;right:18px;bottom:18px;z-index:2147482000;max-width:360px;background:#111a35;border:2px solid #e6b955;border-radius:14px;padding:14px 16px;color:#eef2fb;font-family:Segoe UI,Tahoma,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.5)');
-      var h = '';
-      for (var i = 0; i < lista.length; i++) {
-        h += '<div style="margin-bottom:' + (i < lista.length - 1 ? '12px' : '0') + '"><div style="font-weight:700;font-size:16px">&#128250; Nova Smart TV pedindo acesso</div>' +
-          '<div style="color:#9aa6c6;font-size:14px;margin:4px 0 10px">Confira se o código na tela da TV é <b style="color:#e6b955;font-size:18px;letter-spacing:2px">' + lista[i].codigo + '</b></div>' +
-          '<button data-ok="' + lista[i].uid + '" style="background:#e6b955;color:#0a1022;border:0;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer;margin-right:8px">Liberar</button>' +
-          '<button data-nao="' + lista[i].uid + '" style="background:none;color:#eef2fb;border:1px solid #2a3766;border-radius:8px;padding:9px 16px;cursor:pointer">Recusar</button></div>';
-      }
-      caixa.innerHTML = h;
-      caixa.onclick = function (e) {
-        var t = e.target, ok = t.getAttribute('data-ok'), nao = t.getAttribute('data-nao'), up = {};
-        if (ok) { up['liberadas/' + ok] = true; up['pedidos/' + ok] = null; }
-        else if (nao) up['pedidos/' + nao] = null;
-        else return;
-        t.disabled = true;
-        db.ref('pld_tvs').update(up).then(null, function (x) { alert('Não foi possível: ' + ((x && x.code) || x)); });
-      };
-      D.body.appendChild(caixa);
-    }, function () { vigiando = false; });
-  }
-
   // ---------- liga tudo quando a página inicia o Firebase ----------
   function preparar() {
     var db, auth;
@@ -223,19 +133,8 @@
     var t = setTimeout(liberarFila, 6000);   // se o login não responder, segue (sem travar a sessão)
     var primeira = true;
     auth.onAuthStateChanged(function (u) {
-      if (u && u.isAnonymous) {
-        // Smart TV sem senha: só segue depois de conferir se o notebook da Mesa já liberou
-        var r = db.ref('pld_tvs/liberadas/' + u.uid);
-        (onceOrig ? onceOrig.call(r, 'value') : r.once('value')).then(function (s) { return s.val() === true; }, function () { return false; }).then(function (ok) {
-          tvAprovada = ok;
-          if (primeira) { primeira = false; clearTimeout(t); liberarFila(); }
-          if (ok) esconderTela(); else esperarAprovacao(db, u);
-        });
-        return;
-      }
       if (primeira) { primeira = false; clearTimeout(t); liberarFila(); }
       if (u) esconderTela(); else mostrarTela(auth);
-      if (u && /^mesa@/.test(u.email || '')) vigiarPedidos(db);
     });
     W.PldAuth = {
       usuario: function () { return auth.currentUser; },
