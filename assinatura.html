@@ -1061,7 +1061,7 @@ function estadoModelo(ata){
 }
 const ataAssinavel = ata => estadoModelo(ata) !== "verificando";   // aceita qualquer ata; sem linha → folha de assinaturas no final
 // Assinaturas com traço alto (corpo bem acima da base da imagem): quanto descem a mais sobre a linha (fração da altura)
-const BAIXAR_ASSIN = {"jose_lindomar": 0.26};
+const BAIXAR_ASSIN = {"jose_lindomar": 0.26, "rogerio_gotado": 0.12, "sylas_souza": 0.10};
 const temAssinaturaReal = v => typeof ASSINATURAS_REAIS !== "undefined" && !!ASSINATURAS_REAIS[v.vk];
 
 function desenharAssinaturas(){

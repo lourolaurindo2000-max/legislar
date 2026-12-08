@@ -254,7 +254,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8
 const FASES = {pequeno: "PEQUENO EXPEDIENTE", grande: "GRANDE EXPEDIENTE"};
 const faseNome = f => f === "grande" ? "Grande Expediente" : "Pequeno Expediente";
 // assinaturas com traço alto: descem um pouco mais sobre a linha (igual à Assinatura de Atas)
-const BAIXAR_ASSIN = {"jose_lindomar": 0.26};
+const BAIXAR_ASSIN = {"jose_lindomar": 0.26, "rogerio_gotado": 0.12, "sylas_souza": 0.10};
 
 function toast(msg, erro){
   const t = $("#toast"); t.textContent = msg; t.className = "toast on" + (erro ? " erro" : "");
