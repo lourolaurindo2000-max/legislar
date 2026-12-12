@@ -416,7 +416,9 @@
             const inicioSessao = e => (e && e.inicio) || (abertaEm - MARGEM_TV);
             // Só vale o sorteio feito depois do início da sessão: sorteios antigos não aparecem
             const daSessao = e => !!(e && e.fim) && abertaEm > 0 && e.fim >= inicioSessao(e);
-            const lista = () => (expirado(estado) || !daSessao(estado)) ? [] : limpar(estado.sorteados);
+            // Sorteio feito antes desta tela abrir (saiu e voltou, reiniciou, TV reabriu): começa limpo, só o brasão
+            const valeAqui = e => !!(e && e.fim) && e.fim >= abertaEm - MARGEM_TV;
+            const lista = () => (expirado(estado) || !daSessao(estado) || !valeAqui(estado)) ? [] : limpar(estado.sorteados);
             const contando = () => !!estado.fim && agora() < estado.fim;
             // Momento em que esta tela abriu: só destaca no centro sorteios feitos depois disso
             let abertaEm = 0;
@@ -624,7 +626,8 @@
                     cur = cur || {};
                     const t = agora();
                     if (cur.fim && t < cur.fim) return;   // já há um sorteio em andamento
-                    let usados = (expirado(cur) || !daSessao(cur)) ? [] : limpar(cur.sorteados);
+                    const nova = expirado(cur) || !daSessao(cur) || !valeAqui(cur);
+                    let usados = nova ? [] : limpar(cur.sorteados);
                     // Novo ciclo após os 9: só reinicia (urna cheia, volta o brasão); o próximo clique sorteia
                     if (usados.length >= TOTAL) return { sorteados: [], fim: 0, inicio: cur.inicio || null, primeiros: cur.primeiros || null };
                     let disponiveis = vereadoresOriginais.map((v, i) => i).filter(i => !usados.includes(i));
@@ -633,7 +636,7 @@
                     if (!usados.length) { const sem = disponiveis.filter(i => !recentes.includes(i)); if (sem.length) disponiveis = sem; }
                     const sorteado = disponiveis[aleatorio(disponiveis.length)];
                     const primeiros = usados.length ? recentes : [sorteado, ...recentes].slice(0, EVITAR_PRIMEIROS);
-                    return { sorteados: [...usados, sorteado], fim: t + duracao, inicio: cur.inicio || null, primeiros };
+                    return { sorteados: [...usados, sorteado], fim: t + duracao, inicio: nova ? t : (cur.inicio || null), primeiros };
                 });
             });
 
