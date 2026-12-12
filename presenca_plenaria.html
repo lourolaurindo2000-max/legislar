@@ -688,7 +688,7 @@ body.tv .msg-item p{font-size:26px}
 
   <footer class="foot">
     <span id="footNome">Plenário Jonas Plínio</span>
-    <marquee scrollamount="4">© <span id="ano">2026</span> Todos os direitos reservados a André Almeida – Desenvolvedor do Sistema Legislativo. Obra protegida pela Lei de Direitos Autorais (Lei nº 9.610, de 19 de fevereiro de 1998). • Versão 1.1</marquee>
+    <marquee scrollamount="4">© <span id="ano">2026</span> Direitos reservados — Sistema (PLD) Plenário Legislativo Digital (Lei nº 9.610/1998) • Versão 1.1</marquee>
   </footer>
 </div>
 
@@ -1391,7 +1391,7 @@ function sha256(ascii){
     var g = new Date(snap.geradoEm || Date.now());
     var rf = ws.addRow(["Relatório gerado em " + dataBR(g) + " às " + horaBR(g) + " pelo Painel de Presença."]);
     ws.mergeCells(rf.number, 1, rf.number, 5); rf.getCell(1).font = { italic: true, size: 9, color: { argb: "FF64748B" } };
-    var ra = ws.addRow(["© Todos os direitos reservados a André Almeida."]);
+    var ra = ws.addRow(["© Direitos reservados — Sistema (PLD) Plenário Legislativo Digital (Lei nº 9.610/1998) · Versão 1.1"]);
     ws.mergeCells(ra.number, 1, ra.number, 5); ra.getCell(1).font = { size: 9, color: { argb: "FF64748B" } };
     return wb;
   }
