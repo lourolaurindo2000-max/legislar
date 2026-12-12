@@ -424,15 +424,18 @@
             let abertaEm = 0;
             // Tablet/notebook abriu, recarregou ou voltou ao Sorteio: começa sessão nova, sem nenhum vereador sorteado
             // (em todos os aparelhos, inclusive a TV). Se houver um sorteio rodando agora, não interrompe.
-            function novaSessao() {
-                if (!CONTROLE) return;
+            // Limpa o sorteio no banco (urna cheia, nenhum vereador): TV e todos os aparelhos voltam ao brasão.
+            // Guarda só quem abriu as últimas sessões. Não interrompe um sorteio que esteja rodando.
+            function limparSorteio() {
+                if (!CONTROLE) return Promise.resolve();
                 const t = agora();
-                refEstado.transaction(cur => {
+                return refEstado.transaction(cur => {
                     cur = cur || {};
                     if (cur.fim && t < cur.fim) return;
-                    return Object.assign({}, cur, { inicio: t });
+                    return { sorteados: [], fim: 0, inicio: t, primeiros: cur.primeiros || null };
                 }).catch(() => {});
             }
+            function novaSessao() { limparSorteio(); }
             db.ref('.info/serverTimeOffset').once('value', () => {
                 abertaEm = agora();
                 novaSessao();
@@ -587,8 +590,10 @@
             })();
 
             // Função do Botão Sair da Página
-            $('#btn-sair').on('click', function(e) {
+            $('#btn-sair').on('click', async function(e) {
                 e.preventDefault();
+                // Operador saiu do Sorteio: zera a lista em todos os aparelhos (as TVs voltam ao brasão)
+                await Promise.race([limparSorteio(), new Promise(r => setTimeout(r, 2000))]);
                 if (document.fullscreenElement && document.exitFullscreen) {
                     document.exitFullscreen().catch(() => {});
                 }
