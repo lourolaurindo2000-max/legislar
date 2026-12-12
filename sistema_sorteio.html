@@ -486,7 +486,8 @@
                 pararAnimacao();
 
                 $('#btn-sortear').prop('disabled', false).removeClass('opacity-75');
-                const sorteioRecente = abertaEm && estado.fim && estado.fim >= inicioSessao(estado);
+                // Só destaca no centro o sorteio feito depois que esta tela abriu: ao sair e voltar, aparece o brasão
+                const sorteioRecente = abertaEm && estado.fim && estado.fim >= Math.max(inicioSessao(estado), abertaEm - MARGEM_TV);
                 if (sorteadosHistorico.length && sorteioRecente) {
                     const vencedor = sorteadosHistorico[sorteadosHistorico.length - 1];
                     $('#status-title').html(`<span class="text-amber-400 drop-shadow-md">${vencedor.nome}</span>`);
@@ -624,7 +625,8 @@
                     const t = agora();
                     if (cur.fim && t < cur.fim) return;   // já há um sorteio em andamento
                     let usados = (expirado(cur) || !daSessao(cur)) ? [] : limpar(cur.sorteados);
-                    if (usados.length >= TOTAL) usados = [];   // Novo ciclo automático após os 9
+                    // Novo ciclo após os 9: só reinicia (urna cheia, volta o brasão); o próximo clique sorteia
+                    if (usados.length >= TOTAL) return { sorteados: [], fim: 0, inicio: cur.inicio || null, primeiros: cur.primeiros || null };
                     let disponiveis = vereadoresOriginais.map((v, i) => i).filter(i => !usados.includes(i));
                     // Quem abriu as últimas sessões não pode ser o 1º de novo (evita o mesmo vereador sempre em primeiro)
                     const recentes = limpar(cur.primeiros).slice(0, EVITAR_PRIMEIROS);
