@@ -43,7 +43,11 @@
     document.body.appendChild(caixa);
     caixa.addEventListener('click', function (e) {
       var t = e.target, r = t && t.getAttribute && t.getAttribute('data-r');
-      if (r) responder(r);
+      if (r && !enviando) {
+        // som do botão (js/sons.js): verde = bip curto; vermelho = duas notas graves (outro som)
+        try { if (window.PldSom) { PldSom.destravar(); PldSom.tocar(r === 'sim' ? 'bip' : 'reprova'); } } catch (er) {}
+        responder(r);
+      }
     });
   }
 
