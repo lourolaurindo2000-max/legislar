@@ -24,6 +24,9 @@
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
   var caixa, papel, cv, ctx, assinBox, nomeEl, cargoEl, tituloEl, statusEl, sessaoAtual = '', fimT = null, revT = null, faseAtual = '';
+  // Ata assinada: última página da ata (legislar/assinaturaAtas/telao/{ata}) com as assinaturas nas linhas
+  var DB = null, pgEl, pgImg, pgMarcas, ladoEl, contaEl, ataOuvida = '', refTelao = null, refSigs = null,
+      PAG = null, SIGS = {}, vAtual = null, vistas = {}, pgImgSrc = '';
 
   function montar() {
     var st = D.createElement('style');
@@ -47,15 +50,36 @@
       '#at-vivo .at-status{display:inline-block;margin-top:4vh;padding:1.4vh 3.2vw;border-radius:6vh;font-weight:800;font-size:3.6vh;background:#e6b955;color:#0a1022}' +
       '#at-vivo .at-status.ok{background:#1f9d55;color:#fff}' +
       '#at-vivo .at-status.pulsa{-webkit-animation:atPulsa 1.4s ease-in-out infinite;animation:atPulsa 1.4s ease-in-out infinite}' +
-      '@-webkit-keyframes atPulsa{0%,100%{opacity:1}50%{opacity:.45}}@keyframes atPulsa{0%,100%{opacity:1}50%{opacity:.45}}'));
+      '@-webkit-keyframes atPulsa{0%,100%{opacity:1}50%{opacity:.45}}@keyframes atPulsa{0%,100%{opacity:1}50%{opacity:.45}}' +
+      /* com a página da ata: página à esquerda, quadro à direita */
+      '#at-vivo .at-pg{display:none;position:absolute;top:4vh;left:3vw;height:92vh;background:#fff;box-shadow:0 2vh 6vh rgba(0,0,0,.6);border-radius:.6vh;overflow:hidden}' +
+      '#at-vivo .at-pg img.at-fol{position:absolute;top:0;left:0;width:100%;height:100%}' +
+      '#at-vivo .at-m{position:absolute;line-height:0;white-space:nowrap}' +
+      '#at-vivo .at-m img{display:block;width:auto;max-width:none}' +
+      '#at-vivo .at-m .at-rv{display:block;overflow:hidden}' +
+      '#at-vivo .at-m.vez{line-height:1.2;border:.3vh dashed #c99a2e;background:rgba(230,185,85,.45);border-radius:.8vh;padding:.5vh 1vw;color:#7a5a12;font-weight:800;' +
+      '-webkit-transform:translate(-50%,-50%);transform:translate(-50%,-50%);-webkit-animation:atPulsa 1.2s ease-in-out infinite;animation:atPulsa 1.2s ease-in-out infinite}' +
+      '#at-vivo.compag .at-pg{display:block}' +
+      '#at-vivo.compag .at-lado{position:absolute;top:0;right:0;bottom:0}' +
+      '#at-vivo.compag .at-papel{width:auto;margin:3vh 2.5vw 0;padding:2.4vh 2.5vw 2.8vh}' +
+      '#at-vivo.compag .at-area{height:24vh}' +
+      '#at-vivo.compag .at-assin,#at-vivo.compag .at-rev,#at-vivo.compag .at-rev img{height:19vh}' +
+      '#at-vivo.compag .at-tit{font-size:3vh}' +
+      '#at-vivo .at-conta{display:none;margin-top:2.2vh;font-size:2.8vh;color:#c9d2ea}' +
+      '#at-vivo.compag .at-conta{display:block}' +
+      '#at-vivo .at-conta b{color:#e6b955}'));
     D.head.appendChild(st);
     caixa = D.createElement('div'); caixa.id = 'at-vivo'; caixa.style.display = 'none';
     caixa.innerHTML =
+      '<div class="at-pg" id="atPg"><img class="at-fol" id="atPgImg" alt=""><div id="atPgM"></div></div>' +
+      '<div class="at-lado" id="atLado">' +
       '<div class="at-topo"><img src="img/brasao.png" alt=""><span class="at-rot">Assinatura da Ata</span><span class="at-tit" id="atTit"></span></div>' +
       '<div class="at-papel"><div class="at-area"><canvas id="atCv"></canvas><div class="at-assin" id="atAssin"></div></div>' +
       '<div class="at-linha"></div><div class="at-nome" id="atNome"></div><div class="at-cargo" id="atCargo"></div></div>' +
-      '<div class="at-status" id="atStatus"></div>';
+      '<div class="at-status" id="atStatus"></div><div class="at-conta" id="atConta"></div></div>';
     D.body.appendChild(caixa);
+    pgEl = D.getElementById('atPg'); pgImg = D.getElementById('atPgImg'); pgMarcas = D.getElementById('atPgM');
+    ladoEl = D.getElementById('atLado'); contaEl = D.getElementById('atConta');
     cv = D.getElementById('atCv'); ctx = cv.getContext('2d');
     assinBox = D.getElementById('atAssin'); nomeEl = D.getElementById('atNome'); cargoEl = D.getElementById('atCargo');
     tituloEl = D.getElementById('atTit'); statusEl = D.getElementById('atStatus');
@@ -65,15 +89,94 @@
     if (!caixa) montar();
     if (caixa.style.display === 'none') {
       caixa.style.display = 'block';
-      setTimeout(function () { caixa.className = 'on'; }, 30);
+      setTimeout(function () { aulas(true); }, 30);
     }
   }
   function fechar() {
     clearTimeout(fimT); clearInterval(revT); sessaoAtual = ''; faseAtual = '';
     if (!caixa || caixa.style.display === 'none') return;
-    caixa.className = '';
-    setTimeout(function () { if (!caixa.className) { caixa.style.display = 'none'; assinBox.innerHTML = ''; } }, 550);
+    vAtual = null; aulas(false);
+    setTimeout(function () { if (caixa.className.indexOf('on') < 0) { caixa.style.display = 'none'; assinBox.innerHTML = ''; aulas(false, false); } }, 550);
   }
+  // classes do telão: "on" (visível) e "compag" (com a página da ata)
+  var ligado = false, comPag = false;
+  function aulas(on, pg) {
+    if (on !== undefined && on !== null) ligado = on;
+    if (pg !== undefined) comPag = pg;
+    caixa.className = (ligado ? 'on' : '') + (comPag ? ' compag' : '');
+  }
+
+  // ---------- Ata assinada: última página com as assinaturas nas linhas ----------
+  function ouvirAta(id) {
+    if (!DB || id === ataOuvida) return;
+    if (refTelao) refTelao.off();
+    if (refSigs) refSigs.off();
+    ataOuvida = id; PAG = null; SIGS = {}; vistas = {};
+    if (!id) return;
+    var primeira = true;
+    refTelao = DB.ref(RAIZ + '/telao/' + id);
+    refTelao.on('value', function (s) {
+      var p = s.val();
+      PAG = p && p.img ? { img: p.img, w: +p.w || 1000, h: +p.h || 1414, ata: id } : null;
+      if (vAtual) renderPagina();
+    });
+    refSigs = DB.ref(RAIZ + '/atas/' + id + '/assinaturas');
+    refSigs.on('value', function (s) {
+      SIGS = s.val() || {};
+      if (primeira) {   // as que já estavam assinadas aparecem prontas; as novas surgem com animação
+        primeira = false;
+        for (var k in SIGS) if (SIGS.hasOwnProperty(k) && !(vAtual && vAtual.vk === k)) vistas[k] = true;
+      }
+      if (vAtual) renderPagina();
+    });
+  }
+
+  function renderPagina() {
+    var v = vAtual;
+    var ok = !!(v && v.marcas && PAG && PAG.ata === v.ata);
+    aulas(null, ok);
+    if (!ok) { ladoEl.style.left = ''; contaEl.innerHTML = ''; return; }
+    var vw = W.innerWidth || D.documentElement.clientWidth, vh = W.innerHeight || D.documentElement.clientHeight;
+    var H = vh * 0.92, Wp = H * PAG.w / PAG.h;
+    if (Wp > vw * 0.5) { Wp = vw * 0.5; H = Wp * PAG.h / PAG.w; }
+    pgEl.style.width = Math.round(Wp) + 'px'; pgEl.style.height = Math.round(H) + 'px'; pgEl.style.top = Math.round((vh - H) / 2) + 'px';
+    if (pgImgSrc !== PAG.img) { pgImg.src = PAG.img; pgImgSrc = PAG.img; }
+    ladoEl.style.left = Math.round(vw * 0.03 + Wp + vw * 0.01) + 'px';
+    var alt = Math.max(8, Wp * 0.042), html = '', n = 0, novas = [], k;
+    for (k in SIGS) if (SIGS.hasOwnProperty(k) && SIGS[k]) n++;
+    for (k in v.marcas) {
+      if (!v.marcas.hasOwnProperty(k)) continue;
+      var m = v.marcas[k], s = SIGS[k], pos = 'left:' + (m.fx * 100) + '%;top:' + (m.fy * 100) + '%;';
+      if (s && s.img) {
+        var desce = Math.round((0.82 - (+m.b || 0)) * 100), nova = !vistas[k];
+        if (nova) { vistas[k] = true; novas.push({ k: k, img: s.img }); }
+        html += '<div class="at-m" data-vk="' + esc(k) + '" style="' + pos + '-webkit-transform:translate(-50%,-' + desce + '%);transform:translate(-50%,-' + desce + '%)">' +
+          '<span class="at-rv"' + (nova ? ' style="width:0"' : '') + '><img src="' + s.img + '" style="height:' + Math.round(alt) + 'px" alt=""></span></div>';
+      } else if (k === v.vk && v.fase !== 'assinou') {
+        html += '<div class="at-m vez" style="' + pos + 'font-size:' + Math.max(10, Math.round(Wp * 0.022)) + 'px">&#9997; ' + esc(String(v.nome || '').split(' ')[0]) + '</div>';
+      }
+    }
+    pgMarcas.innerHTML = html;
+    contaEl.innerHTML = '<b>' + n + '</b> de <b>' + (v.pres || n) + '</b> vereadores já assinaram';
+    // assinatura nova: surge na linha da esquerda para a direita
+    for (var i = 0; i < novas.length; i++) (function (nv) {
+      var els = pgMarcas.getElementsByTagName('div'), alvo = null;
+      for (var j = 0; j < els.length; j++) if (els[j].getAttribute('data-vk') === nv.k) alvo = els[j];
+      if (!alvo) return;
+      var rv = alvo.getElementsByTagName('span')[0], tmp = new Image();
+      tmp.onload = function () {
+        var fim = Math.round(alt * tmp.width / (tmp.height || 1)), t0 = +new Date();
+        var iv = setInterval(function () {
+          var f = Math.min(1, (new Date() - t0) / 1800);
+          if (!rv.parentNode || !rv.parentNode.parentNode) { clearInterval(iv); return; }
+          rv.style.width = Math.round(fim * f) + 'px';
+          if (f >= 1) { clearInterval(iv); rv.style.width = ''; }
+        }, 30);
+      };
+      tmp.src = nv.img;
+    })(novas[i]);
+  }
+  W.addEventListener('resize', function () { if (vAtual) renderPagina(); });
 
   // traços: {i: "x,y x,y …"} com x e y de 0 a 1000; prop = largura/altura do quadro do tablet
   function desenhar(tracos, prop) {
@@ -137,6 +240,8 @@
     var fase = v.fase === 'assinou' ? 'assinou' : 'assinando';
     var nova = v.sessao !== sessaoAtual;
     abrir();
+    vAtual = v; ouvirAta(v.ata || '');
+    renderPagina();   // antes de desenhar: o quadro muda de tamanho com a página da ata
     if (nova) {
       sessaoAtual = v.sessao; faseAtual = '';
       assinBox.innerHTML = ''; clearInterval(revT);
@@ -171,6 +276,7 @@
       return;
     }
     var db; try { db = firebase.database(); } catch (e) { return; }
+    DB = db;
     var offset = 0;
     db.ref('.info/serverTimeOffset').on('value', function (s) { offset = s.val() || 0; });
     db.ref(RAIZ + '/aoVivo').on('value', function (s) {

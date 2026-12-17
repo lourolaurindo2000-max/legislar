@@ -978,10 +978,36 @@ const AoVivo = {
       this.ref = Store.db.ref(`${RAIZ}/aoVivo`);
       this.sessao = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       this.ativo = true; this.tracos = []; this.sujos = {};
-      this.dados = {sessao: this.sessao, nome: v.nome, cargo: v.cargo || "", titulo: ata.titulo || "Ata", numero: ata.numero || "", ata: ata.id};
+      this.dados = {sessao: this.sessao, nome: v.nome, cargo: v.cargo || "", titulo: ata.titulo || "Ata", numero: ata.numero || "", ata: ata.id,
+        vk: v.vk, pres: presentes(ata).length};
+      const pg = this.paginaFinal(ata);   // última página da ata, para o telão mostrar a ata sendo assinada
+      if (pg) this.dados.marcas = pg.marcas;
       this.ref.onDisconnect().remove();
       this.ref.set(Object.assign({fase: "assinando", em: firebase.database.ServerValue.TIMESTAMP}, this.dados)).catch(() => {});
     } catch(e){}
+  },
+  // Última página (onde ficam as linhas): posição de cada assinatura nela e, uma vez por ata, a imagem da página
+  // em legislar/assinaturaAtas/telao/{ata} (a TV não abre PDF). Sem linhas na última página → telão só com o quadro.
+  paginaFinal(ata){
+    try {
+      const box = $("#pdfBox"), wraps = box ? box.querySelectorAll(".pagWrap") : [];
+      if (!wraps.length) return null;
+      const nPag = +box.dataset.npag || wraps.length;
+      const c = box.querySelector(`.pagWrap[data-pagina="${nPag}"] canvas`); if (!c || !c.width) return null;
+      const pts = obterPontos(ata), marcas = {};
+      vagas(ata).forEach(v => { const e = pts[v.k];
+        if (e && paginaAlvo(nPag, e) === nPag) marcas[v.vk] = {fx: Math.round(e.fx * 10000) / 10000, fy: Math.round(e.fy * 10000) / 10000, b: BAIXAR_ASSIN[v.vk] || 0}; });
+      if (!Object.keys(marcas).length) return null;
+      const ref = Store.db.ref(`${RAIZ}/telao/${ata.id}`);
+      ref.child("pdfHash").once("value").then(s => {
+        if (s.val() === ata.pdfHash) return;   // já enviada por outro aparelho
+        const f = Math.min(1, 1500 / c.height), t = document.createElement("canvas");
+        t.width = Math.round(c.width * f); t.height = Math.round(c.height * f);
+        const g = t.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, t.width, t.height); g.drawImage(c, 0, 0, t.width, t.height);
+        return ref.set({img: t.toDataURL("image/jpeg", 0.82), w: t.width, h: t.height, pdfHash: ata.pdfHash || ""});
+      }).catch(() => {});
+      return {marcas};
+    } catch(e){ return null; }
   },
   // eco do quadro de desenho: pontos de 0 a 1000, enviados em lotes curtos
   inicioTraco(x, y, w, h){
