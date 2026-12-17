@@ -620,7 +620,7 @@ $("#fBusca").oninput = renderLista;
    MODAIS
    ===================================================================== */
 function abrirModal(html){ $("#modal").innerHTML = html; $("#fundo").classList.add("on"); }
-function fecharModal(){ $("#fundo").classList.remove("on"); $("#modal").innerHTML = ""; }
+function fecharModal(){ $("#fundo").classList.remove("on"); $("#modal").innerHTML = ""; AoVivo.cancelar(); }
 $("#fundo").addEventListener("click", e => { if (e.target.id === "fundo") fecharModal(); });
 function confirmar(titulo, texto, rotuloOk, perigo){
   return new Promise(res => {
@@ -920,8 +920,9 @@ async function modalAssinar(vagaK){
 
   const real = ASSINATURAS_REAIS[v.vk];
   $("#sPrev").innerHTML = `<img src="${real}" style="max-width:100%;max-height:72px" alt="Assinatura de ${esc(v.nome)}">`;
-  const pad = criarPad($("#sPad"), () => $("#sDica").style.display = "none");
-  $("#sLimpar").onclick = () => { pad.limpar(); $("#sDica").style.display = ""; };
+  AoVivo.iniciar(ata, v);   // telão: mostra que este vereador está assinando
+  const pad = criarPad($("#sPad"), () => $("#sDica").style.display = "none", AoVivo);
+  $("#sLimpar").onclick = () => { pad.limpar(); AoVivo.limpar(); $("#sDica").style.display = ""; };
   $("#sOk").onclick = async () => {
     const erro = m => $("#sErro").innerHTML = `<div class="alerta erro">${m}</div>`;
     if (!$("#sAceite").checked) return erro("Marque a declaração de leitura e concordância.");
@@ -943,6 +944,7 @@ async function modalAssinar(vagaK){
       if (traco) registro.traco = traco;
       if (Store.modo === "firebase") registro.emServidor = firebase.database.ServerValue.TIMESTAMP;
       await Store.gravarAssinatura(ata.id, v.vk, registro);
+      AoVivo.assinou(img, em);   // telão: a assinatura aparece com "✔ Assinou"
       fecharModal();
       if (ehAssinante()){
         abrirModal(`<header><h2>✅ Assinatura enviada</h2></header>
@@ -964,7 +966,69 @@ async function modalAssinar(vagaK){
   };
 }
 
-function criarPad(canvas, aoDesenhar){
+/* ---------- TELÃO: assinatura ao vivo (legislar/assinaturaAtas/aoVivo, lido por js/assinatura-telao.js na Smart TV) ----------
+   Abrir "Assinar" → telão mostra o nome e "Assinando agora…"; o desenho à mão (se houver) aparece na hora;
+   confirmar → a assinatura real surge no telão com "✔ Assinou". Cancelar/fechar → some do telão.
+   Falha aqui nunca atrapalha a assinatura (tudo em try/catch, sem await). */
+const AoVivo = {
+  ref: null, sessao: "", ativo: false, dados: null, tracos: [], sujos: {}, timer: null, prop: 3.5,
+  iniciar(ata, v){
+    try {
+      if (Store.modo !== "firebase") return;
+      this.ref = Store.db.ref(`${RAIZ}/aoVivo`);
+      this.sessao = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      this.ativo = true; this.tracos = []; this.sujos = {};
+      this.dados = {sessao: this.sessao, nome: v.nome, cargo: v.cargo || "", titulo: ata.titulo || "Ata", numero: ata.numero || "", ata: ata.id};
+      this.ref.onDisconnect().remove();
+      this.ref.set(Object.assign({fase: "assinando", em: firebase.database.ServerValue.TIMESTAMP}, this.dados)).catch(() => {});
+    } catch(e){}
+  },
+  // eco do quadro de desenho: pontos de 0 a 1000, enviados em lotes curtos
+  inicioTraco(x, y, w, h){
+    if (!this.ativo) return;
+    this.prop = w / Math.max(1, h);
+    this.tracos.push([]); this.ponto(x, y, w, h);
+  },
+  ponto(x, y, w, h){
+    if (!this.ativo || !this.tracos.length) return;
+    const i = this.tracos.length - 1;
+    this.tracos[i].push(Math.round(x / w * 1000) + "," + Math.round(y / h * 1000));
+    this.sujos[i] = true;
+    if (!this.timer) this.timer = setTimeout(() => this.enviar(), 120);
+  },
+  enviar(){
+    this.timer = null;
+    if (!this.ativo) return;
+    const up = {prop: Math.round(this.prop * 100) / 100};
+    for (const i in this.sujos) up["tracos/" + i] = this.tracos[i].join(" ");
+    this.sujos = {};
+    try { this.ref.update(up).catch(() => {}); } catch(e){}
+  },
+  limpar(){
+    if (!this.ativo) return;
+    clearTimeout(this.timer); this.timer = null; this.tracos = []; this.sujos = {};
+    try { this.ref.child("tracos").remove().catch(() => {}); } catch(e){}
+  },
+  assinou(img, hora){
+    if (!this.ativo) return;
+    this.ativo = false; clearTimeout(this.timer); this.timer = null;
+    try {
+      this.ref.onDisconnect().cancel();
+      this.ref.set(Object.assign({fase: "assinou", img, hora, em: firebase.database.ServerValue.TIMESTAMP}, this.dados)).catch(() => {});
+    } catch(e){}
+  },
+  cancelar(){
+    if (!this.ativo) return;
+    this.ativo = false; clearTimeout(this.timer); this.timer = null;
+    const minha = this.sessao;
+    try {
+      this.ref.onDisconnect().cancel();
+      this.ref.transaction(cur => cur && cur.sessao === minha ? null : undefined).catch(() => {});   // só apaga se ainda for a minha
+    } catch(e){}
+  }
+};
+
+function criarPad(canvas, aoDesenhar, eco){
   const ctx = canvas.getContext("2d"); let desenhando = false, tracos = 0, ult = null;
   function ajustar(){
     const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -974,10 +1038,12 @@ function criarPad(canvas, aoDesenhar){
   requestAnimationFrame(ajustar);
   const pos = e => { const r = canvas.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top, p: e.pressure || .5}; };
   canvas.addEventListener("pointerdown", e => { e.preventDefault(); canvas.setPointerCapture(e.pointerId); desenhando = true; ult = pos(e); tracos++; aoDesenhar && aoDesenhar();
+    if (eco){ const r = canvas.getBoundingClientRect(); eco.inicioTraco(ult.x, ult.y, r.width, r.height); }
     ctx.beginPath(); ctx.arc(ult.x, ult.y, 1.2, 0, Math.PI*2); ctx.fillStyle = "#0b1f4d"; ctx.fill(); });
   canvas.addEventListener("pointermove", e => { if (!desenhando) return; e.preventDefault(); const p = pos(e);
     ctx.lineWidth = 1.6 + p.p * 2.2; ctx.beginPath(); ctx.moveTo(ult.x, ult.y);
-    const mx = (ult.x + p.x)/2, my = (ult.y + p.y)/2; ctx.quadraticCurveTo(ult.x, ult.y, mx, my); ctx.lineTo(p.x, p.y); ctx.stroke(); ult = p; });
+    const mx = (ult.x + p.x)/2, my = (ult.y + p.y)/2; ctx.quadraticCurveTo(ult.x, ult.y, mx, my); ctx.lineTo(p.x, p.y); ctx.stroke(); ult = p;
+    if (eco){ const r = canvas.getBoundingClientRect(); eco.ponto(p.x, p.y, r.width, r.height); } });
   ["pointerup","pointercancel","pointerleave"].forEach(ev => canvas.addEventListener(ev, () => desenhando = false));
   return {
     limpar(){ ctx.clearRect(0,0,canvas.width,canvas.height); tracos = 0; },
