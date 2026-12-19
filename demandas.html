@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+    <script src="js/tv-compat.js"></script>
+    <script src="js/login-guard.js"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2c5282">
+<link rel="manifest" href="manifest.json">
+<title>Minhas Demandas</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+<style>
+/* Minhas Demandas (celular do vereador): digita no celular → aparece no tablet dele.
+   Dados: legislar/demandas/{vid}/{id} = {texto, em, lida}. Senha = a mesma das Anotações (legislar/anotacoes/senhas/{vid}). */
+*{box-sizing:border-box}
+html,body{margin:0;background:#2c5282;color:#fff;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif}
+.top{display:flex;align-items:center;gap:10px;padding:14px 16px;background:#1e3a66;position:sticky;top:0;z-index:5;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.top i.fa-clipboard-list{font-size:1.4rem;color:#f6c453}
+.top .tit{flex:1}.top .tit b{display:block;font-size:1.15rem}.top .tit small{opacity:.8;font-size:.8rem}
+.tb{border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;border-radius:10px;padding:8px 12px;font-size:.9rem;font-family:inherit}
+.wrap{max-width:560px;margin:0 auto;padding:18px 16px 40px}
+.caixa{background:#fff;color:#1a202c;border-radius:18px;padding:18px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+h2{font-size:1.05rem;margin:0 0 12px}
+.grade{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grade button{border:1px solid rgba(212,175,55,.35);border-radius:12px;padding:14px 10px;color:#fff;font-weight:600;font-size:.95rem;font-family:inherit;
+  background-color:#2c5282;background-image:linear-gradient(135deg,#3567a3 0%,#1e3a66 100%)}
+input[type=password],textarea{width:100%;border:1px solid #cbd5e0;border-radius:12px;padding:13px;font-size:1.05rem;font-family:inherit;color:#1a202c;background:#f7fafc}
+textarea{min-height:150px;resize:vertical;line-height:1.4}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:12px;padding:15px;border-radius:14px;border:1px solid rgba(212,175,55,.35);
+  color:#fff;font-weight:700;font-size:1.05rem;font-family:inherit;background-color:#7f1d1d;background-image:linear-gradient(135deg,#a32020 0%,#5c0f0f 100%)}
+.btn:disabled{opacity:.6}
+.link{display:block;width:100%;margin-top:12px;background:none;border:0;color:#4a5568;text-decoration:underline;font-size:.95rem;font-family:inherit}
+.erro{color:#c53030;min-height:22px;margin-top:8px;font-weight:600;text-align:center}
+.cont{text-align:right;font-size:.75rem;color:#718096;margin-top:4px}
+.lista{margin-top:18px}
+.item{background:#fff;color:#1a202c;border-radius:14px;padding:12px 14px;margin-bottom:10px;box-shadow:0 4px 12px rgba(0,0,0,.2)}
+.item p{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:1rem}
+.item .rod{display:flex;align-items:center;gap:8px;font-size:.78rem;color:#718096}
+.item .rod .st{flex:1}.item .rod .st.ok{color:#2f855a;font-weight:600}
+.item .rod button{border:1px solid #e2e8f0;background:#fff;color:#c53030;border-radius:8px;padding:5px 9px;font-size:.78rem;font-family:inherit}
+.vazio{text-align:center;opacity:.85;font-size:.9rem;margin-top:14px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1a202c;color:#fff;padding:11px 18px;border-radius:24px;font-size:.95rem;z-index:20;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.toast.err{background:#c53030}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="top">
+  <i class="fas fa-clipboard-list"></i>
+  <div class="tit"><b>Minhas Demandas</b><small id="sub">Carregando…</small></div>
+  <button class="tb" id="btnSair" type="button" hidden><i class="fas fa-lock"></i> Sair</button>
+  <button class="tb" id="btnVoltar" type="button"><i class="fas fa-arrow-left"></i> Painel</button>
+</div>
+
+<div class="wrap">
+  <!-- 1) Quem é você? -->
+  <section id="vEscolha" class="caixa" hidden>
+    <h2>Quem é você?</h2>
+    <p style="margin:-4px 0 14px;color:#718096;font-size:.9rem">Toque no seu nome e digite a sua senha (a mesma das Anotações).</p>
+    <div class="grade" id="grade"></div>
+  </section>
+
+  <!-- 2) Senha -->
+  <section id="vSenha" class="caixa" hidden>
+    <form id="formSenha" autocomplete="off">
+      <h2 id="sNome" style="text-align:center;font-size:1.3rem"></h2>
+      <input id="sPw" type="password" placeholder="Senha" autocomplete="off">
+      <button class="btn" type="submit" id="sOk"><i class="fas fa-unlock"></i> Entrar</button>
+      <div class="erro" id="sErr"></div>
+      <button class="link" type="button" id="sTroca">Não é você? Trocar o nome</button>
+    </form>
+  </section>
+
+  <!-- 3) Digitar e enviar -->
+  <section id="vDemandas" hidden>
+    <form class="caixa" id="formEnvio" autocomplete="off">
+      <h2><i class="fas fa-pen"></i> Nova demanda</h2>
+      <textarea id="dTxt" maxlength="2000" placeholder="Digite aqui o que você quer levar para a sessão…"></textarea>
+      <div class="cont" id="dCont">0 / 2000</div>
+      <button class="btn" type="submit" id="dEnviar"><i class="fas fa-paper-plane"></i> Enviar para o meu tablet</button>
+    </form>
+    <div class="lista" id="lista"></div>
+  </section>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="visualizar.js"></script>
+<script>__fb()</script>
+<script>
+(function () {
+  'use strict';
+  var RAIZ = window.__DM_RAIZ || 'legislar';
+  // Mesmos ids da Votação/Anotações (aparelhos/{vid} = {dev})
+  var VERS = [
+    { id: 'v1', nome: 'Jackson Costa' }, { id: 'v4', nome: 'Marilene Santos' }, { id: 'v5', nome: 'Nilza Damasceno' },
+    { id: 'v9', nome: 'Wilson Freitas' }, { id: 'v6', nome: 'Rogério Gotádo' }, { id: 'v2', nome: 'Dilson Junior' },
+    { id: 'v3', nome: 'Lucas Cavalcante' }, { id: 'v7', nome: 'Sylas Souza' }, { id: 'v8', nome: 'José Lindomar' }
+  ];
+  var NOME = {}; VERS.forEach(function (v) { NOME[v.id] = v.nome; });
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function quando(t) { if (!t) return 'enviando…'; var d = new Date(t); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + ' às ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  var toastT = null;
+  function toast(t, err) { var el = $('toast'); el.textContent = t; el.className = 'toast' + (err ? ' err' : ''); el.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { el.hidden = true; }, 3000); }
+  function hex(buf) { var a = new Uint8Array(buf), h = ''; for (var i = 0; i < a.length; i++) h += (a[i] < 16 ? '0' : '') + a[i].toString(16); return h; }
+  function deHex(h) { var a = new Uint8Array(h.length / 2); for (var i = 0; i < a.length; i++) a[i] = parseInt(h.substr(i * 2, 2), 16); return a; }
+  // Mesma conferência de senha das Anotações (PBKDF2-SHA256, 120 000 voltas)
+  function kdf(pw, salt) {
+    return crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']).then(function (k) {
+      return crypto.subtle.deriveBits({ name: 'PBKDF2', salt: deHex(salt), iterations: 120000, hash: 'SHA-256' }, k, 256);
+    }).then(hex);
+  }
+
+  $('btnVoltar').onclick = function () { location.href = 'dashboard.html'; };
+
+  if (typeof firebase === 'undefined') { $('sub').textContent = 'Sem conexão com o servidor. Recarregue a página.'; return; }
+  try {
+    if (!firebase.apps.length) firebase.initializeApp({
+      apiKey: 'AIzaSyAHawTmb2za8y2Eq70FWejq64-5J6Pbqfo', authDomain: 'projeto-teste-f08c4.firebaseapp.com',
+      databaseURL: 'https://projeto-teste-f08c4-default-rtdb.firebaseio.com', projectId: 'projeto-teste-f08c4',
+      storageBucket: 'projeto-teste-f08c4.firebasestorage.app', messagingSenderId: '788863562302', appId: '1:788863562302:web:2ddcfb6c2c892770de976f'
+    });
+  } catch (e) {}
+  var db = firebase.database();
+
+  var senhas = {}, seOk = false, escolhido = null, dono = null, refLista = null, falhas = 0, travaAte = 0;
+  db.ref(RAIZ + '/anotacoes/senhas').on('value', function (s) { senhas = s.val() || {}; seOk = true; });
+
+  function mostrar(qual) {
+    $('vEscolha').hidden = qual !== 'escolha';
+    $('vSenha').hidden = qual !== 'senha';
+    $('vDemandas').hidden = qual !== 'demandas';
+    $('btnSair').hidden = qual !== 'demandas';
+  }
+
+  // 1) nomes
+  var h = '';
+  VERS.forEach(function (v) { h += '<button type="button" data-v="' + v.id + '">' + esc(v.nome) + '</button>'; });
+  $('grade').innerHTML = h;
+  $('grade').onclick = function (e) {
+    var b = e.target.closest ? e.target.closest('button') : e.target;
+    if (!b || !b.getAttribute('data-v')) return;
+    escolhido = b.getAttribute('data-v');
+    $('sNome').textContent = NOME[escolhido]; $('sPw').value = ''; $('sErr').textContent = '';
+    mostrar('senha'); setTimeout(function () { $('sPw').focus(); }, 50);
+  };
+  $('sTroca').onclick = function () { escolhido = null; mostrar('escolha'); };
+
+  // 2) senha
+  $('formSenha').onsubmit = function (e) {
+    e.preventDefault();
+    var err = $('sErr'), pw = $('sPw').value;
+    if (Date.now() < travaAte) { err.textContent = 'Muitas tentativas. Aguarde ' + Math.ceil((travaAte - Date.now()) / 1000) + ' segundos.'; return; }
+    if (!seOk) { err.textContent = 'Carregando… tente de novo em instantes.'; return; }
+    var sv = senhas[escolhido];
+    if (!sv || !sv.hash) { err.textContent = 'Sua senha ainda não foi cadastrada. Procure a Mesa.'; return; }
+    if (!pw) { err.textContent = 'Digite a sua senha.'; return; }
+    $('sOk').disabled = true; err.textContent = 'Conferindo…';
+    kdf(pw, sv.salt).then(function (x) { return x === sv.hash; }, function () { return false; }).then(function (ok) {
+      $('sOk').disabled = false;
+      if (!ok) { falhas++; if (falhas >= 5) { travaAte = Date.now() + 30000; falhas = 0; } err.textContent = 'Senha incorreta.'; $('sPw').focus(); return; }
+      falhas = 0; err.textContent = ''; entrar(escolhido);
+    });
+  };
+
+  // 3) demandas do vereador
+  function entrar(vid) {
+    dono = vid;
+    $('sub').textContent = NOME[vid] + ' · aparece no seu tablet';
+    mostrar('demandas');
+    refLista = db.ref(RAIZ + '/demandas/' + vid);
+    refLista.on('value', function (s) {
+      var itens = [];
+      s.forEach(function (c) { var v = c.val() || {}; v.id = c.key; itens.push(v); });
+      itens.sort(function (a, b) { return (b.em || 9e15) - (a.em || 9e15); });
+      if (!itens.length) { $('lista').innerHTML = '<div class="vazio">Nenhuma demanda enviada ainda.</div>'; return; }
+      var hh = '<h2 style="color:#fff">Enviadas</h2>';
+      itens.forEach(function (d) {
+        hh += '<div class="item"><p>' + esc(d.texto) + '</p><div class="rod">' +
+          '<span class="st' + (d.lida ? ' ok' : '') + '">' + (d.lida ? '<i class="fas fa-check-double"></i> Vista no tablet' : '<i class="fas fa-clock"></i> Aguardando o tablet') + ' · ' + quando(d.em) + '</span>' +
+          '<button type="button" data-apagar="' + esc(d.id) + '"><i class="fas fa-trash"></i> Apagar</button></div></div>';
+      });
+      $('lista').innerHTML = hh;
+    });
+  }
+  $('lista').onclick = function (e) {
+    var b = e.target.closest ? e.target.closest('button') : e.target;
+    var id = b && b.getAttribute('data-apagar');
+    if (!id || !dono) return;
+    if (!confirm('Apagar esta demanda? Ela some do celular e do tablet.')) return;
+    db.ref(RAIZ + '/demandas/' + dono + '/' + id).remove().then(function () { toast('Demanda apagada.'); }, function () { toast('Não foi possível apagar. Verifique a internet.', true); });
+  };
+  $('dTxt').oninput = function () { $('dCont').textContent = $('dTxt').value.length + ' / 2000'; };
+  $('formEnvio').onsubmit = function (e) {
+    e.preventDefault();
+    var t = $('dTxt').value.replace(/^\s+|\s+$/g, '');
+    if (!t) { toast('Digite a demanda antes de enviar.', true); $('dTxt').focus(); return; }
+    if (!dono) return;
+    $('dEnviar').disabled = true;
+    db.ref(RAIZ + '/demandas/' + dono).push({ texto: t.slice(0, 2000), em: firebase.database.ServerValue.TIMESTAMP, lida: false }).then(function () {
+      $('dEnviar').disabled = false; $('dTxt').value = ''; $('dCont').textContent = '0 / 2000';
+      toast('Enviada para o seu tablet ✔');
+    }, function () { $('dEnviar').disabled = false; toast('Não foi possível enviar. Verifique a internet.', true); });
+  };
+  $('btnSair').onclick = function () {
+    if (refLista) { refLista.off(); refLista = null; }
+    dono = null; escolhido = null; $('lista').innerHTML = ''; $('dTxt').value = '';
+    $('sub').textContent = 'Escolha o seu nome'; mostrar('escolha');
+  };
+
+  $('sub').textContent = 'Escolha o seu nome';
+  mostrar('escolha');
+})();
+</script>
+</body>
+</html>
