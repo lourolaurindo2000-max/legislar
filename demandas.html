@@ -24,7 +24,9 @@ h2{font-size:1.05rem;margin:0 0 12px}
 .grade{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .grade button{border:1px solid rgba(212,175,55,.35);border-radius:12px;padding:14px 10px;color:#fff;font-weight:600;font-size:.95rem;font-family:inherit;
   background-color:#2c5282;background-image:linear-gradient(135deg,#3567a3 0%,#1e3a66 100%)}
-input[type=password],textarea{width:100%;border:1px solid #cbd5e0;border-radius:12px;padding:13px;font-size:1.05rem;font-family:inherit;color:#1a202c;background:#f7fafc}
+input[type=password],.pw input,textarea{width:100%;border:1px solid #cbd5e0;border-radius:12px;padding:13px;font-size:1.05rem;font-family:inherit;color:#1a202c;background:#f7fafc}
+.pw{position:relative}.pw input{padding-right:54px}
+.pw button{position:absolute;top:0;right:0;height:100%;width:52px;border:0;background:none;color:#4a5568;font-size:1.2rem;cursor:pointer}
 textarea{min-height:150px;resize:vertical;line-height:1.4}
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:12px;padding:15px;border-radius:14px;border:1px solid rgba(212,175,55,.35);
   color:#fff;font-weight:700;font-size:1.05rem;font-family:inherit;background-color:#7f1d1d;background-image:linear-gradient(135deg,#a32020 0%,#5c0f0f 100%)}
@@ -64,7 +66,8 @@ textarea{min-height:150px;resize:vertical;line-height:1.4}
   <section id="vSenha" class="caixa" hidden>
     <form id="formSenha" autocomplete="off">
       <h2 id="sNome" style="text-align:center;font-size:1.3rem"></h2>
-      <input id="sPw" type="password" placeholder="Senha" autocomplete="off">
+      <div class="pw"><input id="sPw" type="password" placeholder="Senha" autocomplete="off">
+        <button type="button" id="sOlho" aria-label="Mostrar a senha" title="Mostrar a senha"><i class="fas fa-eye"></i></button></div>
       <button class="btn" type="submit" id="sOk"><i class="fas fa-unlock"></i> Entrar</button>
       <div class="erro" id="sErr"></div>
       <button class="link" type="button" id="sTroca">Não é você? Trocar o nome</button>
@@ -143,8 +146,16 @@ textarea{min-height:150px;resize:vertical;line-height:1.4}
     var b = e.target.closest ? e.target.closest('button') : e.target;
     if (!b || !b.getAttribute('data-v')) return;
     escolhido = b.getAttribute('data-v');
-    $('sNome').textContent = NOME[escolhido]; $('sPw').value = ''; $('sErr').textContent = '';
+    $('sNome').textContent = NOME[escolhido]; $('sPw').value = ''; $('sPw').type = 'password'; $('sOlho').innerHTML = '<i class="fas fa-eye"></i>'; $('sErr').textContent = '';
     mostrar('senha'); setTimeout(function () { $('sPw').focus(); }, 50);
+  };
+  // olhinho: mostra/esconde a senha digitada
+  $('sOlho').onclick = function () {
+    var ver = $('sPw').type === 'password';
+    $('sPw').type = ver ? 'text' : 'password';
+    this.innerHTML = '<i class="fas fa-eye' + (ver ? '-slash' : '') + '"></i>';
+    this.setAttribute('aria-label', ver ? 'Esconder a senha' : 'Mostrar a senha'); this.title = this.getAttribute('aria-label');
+    $('sPw').focus();
   };
   $('sTroca').onclick = function () { escolhido = null; mostrar('escolha'); };
 
