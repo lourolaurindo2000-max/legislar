@@ -169,6 +169,24 @@
             box-shadow: 0 10px 22px rgba(30,58,102,.45), 0 0 14px rgba(246,196,83,.45);
         }
 
+        /* Botão "Minhas Demandas": só no celular (escondido no tablet, notebook e Smart TV) */
+        .btn-demandas { display: none; }
+        @media (max-width: 600px) and (pointer: coarse) {
+            .btn-demandas {
+                display: flex; align-items: center; justify-content: center; gap: 10px;
+                width: 100%; margin-top: 14px; padding: 15px; border-radius: 14px;
+                border: 1px solid rgba(246,196,83,.9); cursor: pointer;
+                font-family: inherit; font-size: 1rem; font-weight: 700; color: #1e3a66;
+                background-color: #f6c453;
+                background-image: linear-gradient(135deg, #f9d77e 0%, #d4af37 100%);
+                box-shadow: 0 6px 16px rgba(212,175,55,.45);
+            }
+            .btn-demandas:active { transform: scale(.97); }
+            .btn-demandas i { font-size: 1.2rem; }
+        }
+        body.modo-tv .btn-demandas, body.modo-tv .demandas-aviso { display: none !important; }
+        .demandas-aviso { text-align: center; font-size: .8rem; color: #718096; margin-top: 8px; }
+
         /* Responsividade */
         @media (max-width: 768px) {
             .container {
@@ -409,6 +427,11 @@
                     <span>Presença Plenária</span>
                 </a>
             </div>
+            <button type="button" class="btn-demandas" onclick="var a=document.getElementById('demandasAviso');a.hidden=!a.hidden;">
+                <i class="fas fa-clipboard-list"></i>
+                <span>Minhas Demandas</span>
+            </button>
+            <div id="demandasAviso" class="demandas-aviso" hidden>Em breve.</div>
         </div>
     </div>
 
