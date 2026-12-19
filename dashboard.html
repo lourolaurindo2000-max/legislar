@@ -174,18 +174,27 @@
         @media (max-width: 600px) and (pointer: coarse) {
             .btn-demandas {
                 display: flex; align-items: center; justify-content: center; gap: 10px;
-                position: fixed; left: 88px; right: 12px; bottom: 44px; z-index: 1001;
-                margin: 0; padding: 15px; border-radius: 14px;
-                border: 1px solid rgba(212,175,55,.35); cursor: pointer;
-                font-family: inherit; font-size: 1rem; font-weight: 600; color: #fff;
+                position: fixed; right: 14px; bottom: 50px; z-index: 1001;
+                margin: 0; padding: 13px 18px; border-radius: 30px; white-space: nowrap;
+                touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+                animation: dmFlutua 3s ease-in-out infinite;
+                border: 1px solid rgba(246,196,83,.55); cursor: pointer;
+                font-family: inherit; font-size: 1rem; font-weight: 700; letter-spacing: .2px; color: #fff;
+                text-shadow: 0 1px 2px rgba(0,0,0,.35);
                 background-color: #7f1d1d;
-                background-image: linear-gradient(135deg, #a32020 0%, #5c0f0f 100%);
-                box-shadow: 0 4px 10px rgba(92,15,15,.35);
+                /* brilho de vidro em cima + vermelho escuro em degradê */
+                background-image: linear-gradient(180deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.06) 48%, rgba(0,0,0,0) 52%),
+                                  linear-gradient(135deg, #b32424 0%, #7f1d1d 50%, #4a0b0b 100%);
+                box-shadow: 0 8px 20px rgba(74,11,11,.55), 0 0 0 3px rgba(163,32,32,.22), inset 0 1px 0 rgba(255,255,255,.25);
             }
             .btn-demandas:active { transform: scale(.97); }
-            .btn-demandas i { font-size: 1.2rem; }
+            .btn-demandas.arrastando { animation: none; transform: scale(1.08); box-shadow: 0 10px 24px rgba(0,0,0,.45); }
+            .btn-demandas i { font-size: 1.05rem; width: 30px; height: 30px; line-height: 30px; text-align: center; border-radius: 50%;
+                background: rgba(255,255,255,.16); box-shadow: inset 0 0 0 1px rgba(246,196,83,.45); color: #ffe7a8; }
+            .btn-demandas { padding: 9px 18px 9px 10px; }
             body { padding-bottom: 120px; }   /* os cards não ficam atrás do botão fixo */
         }
+        @keyframes dmFlutua { 0%,100% { translate: 0 0; } 50% { translate: 0 -5px; } }
         body.modo-tv .btn-demandas { display: none !important; }
 
         /* Responsividade */
@@ -428,10 +437,44 @@
                     <span>Presença Plenária</span>
                 </a>
             </div>
-            <button type="button" class="btn-demandas" onclick="location.href='demandas.html';">
+            <button type="button" class="btn-demandas" id="btnDemandas">
                 <i class="fas fa-clipboard-list"></i>
                 <span>Minhas Demandas</span>
             </button>
+            <script>
+            /* Minhas Demandas (celular): botão solto — arrasta com o dedo para qualquer lugar da tela;
+               toque rápido abre a página. A posição fica guardada neste celular (pld_dm_pos). */
+            (function () {
+                var b = document.getElementById('btnDemandas'); if (!b) return;
+                var ini = null, moveu = false, dx = 0, dy = 0;
+                function prender(x, y) {
+                    var w = b.offsetWidth, h = b.offsetHeight, W = window.innerWidth, H = window.innerHeight;
+                    x = Math.max(6, Math.min(W - w - 6, x)); y = Math.max(6, Math.min(H - h - 6, y));
+                    b.style.left = x + 'px'; b.style.top = y + 'px'; b.style.right = 'auto'; b.style.bottom = 'auto';
+                    return { x: x, y: y };
+                }
+                try { var p = JSON.parse(localStorage.getItem('pld_dm_pos') || 'null'); if (p) setTimeout(function () { if (b.offsetWidth) prender(p.x, p.y); }, 0); } catch (e) {}
+                b.addEventListener('pointerdown', function (e) {
+                    var r = b.getBoundingClientRect();
+                    ini = { x: e.clientX, y: e.clientY }; dx = e.clientX - r.left; dy = e.clientY - r.top; moveu = false;
+                    try { b.setPointerCapture(e.pointerId); } catch (er) {}
+                });
+                b.addEventListener('pointermove', function (e) {
+                    if (!ini) return;
+                    if (!moveu && Math.abs(e.clientX - ini.x) + Math.abs(e.clientY - ini.y) < 10) return;
+                    moveu = true; b.classList.add('arrastando');
+                    prender(e.clientX - dx, e.clientY - dy);
+                });
+                function soltar() {
+                    if (!ini) return; ini = null; b.classList.remove('arrastando');
+                    if (moveu) { var r = b.getBoundingClientRect(); try { localStorage.setItem('pld_dm_pos', JSON.stringify({ x: r.left, y: r.top })); } catch (e) {} }
+                }
+                b.addEventListener('pointerup', soltar); b.addEventListener('pointercancel', soltar);
+                b.addEventListener('click', function (e) { if (moveu) { e.preventDefault(); moveu = false; return; } location.href = 'demandas.html'; });
+                // girou a tela: mantém o botão dentro da tela
+                window.addEventListener('resize', function () { if (b.style.top) { var r = b.getBoundingClientRect(); prender(r.left, r.top); } });
+            })();
+            </script>
         </div>
     </div>
 
