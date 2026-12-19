@@ -174,7 +174,8 @@
         @media (max-width: 600px) and (pointer: coarse) {
             .btn-demandas {
                 display: flex; align-items: center; justify-content: center; gap: 10px;
-                width: 100%; margin-top: 14px; padding: 15px; border-radius: 14px;
+                position: fixed; left: 88px; right: 12px; bottom: 44px; z-index: 1001;
+                margin: 0; padding: 15px; border-radius: 14px;
                 border: 1px solid rgba(246,196,83,.9); cursor: pointer;
                 font-family: inherit; font-size: 1rem; font-weight: 700; color: #1e3a66;
                 background-color: #f6c453;
@@ -183,9 +184,9 @@
             }
             .btn-demandas:active { transform: scale(.97); }
             .btn-demandas i { font-size: 1.2rem; }
+            body { padding-bottom: 120px; }   /* os cards não ficam atrás do botão fixo */
         }
-        body.modo-tv .btn-demandas, body.modo-tv .demandas-aviso { display: none !important; }
-        .demandas-aviso { text-align: center; font-size: .8rem; color: #718096; margin-top: 8px; }
+        body.modo-tv .btn-demandas { display: none !important; }
 
         /* Responsividade */
         @media (max-width: 768px) {
@@ -427,11 +428,10 @@
                     <span>Presença Plenária</span>
                 </a>
             </div>
-            <button type="button" class="btn-demandas" onclick="var a=document.getElementById('demandasAviso');a.hidden=!a.hidden;">
+            <button type="button" class="btn-demandas" onclick="var t=this.getElementsByTagName('span')[0];t.innerHTML='Em breve';clearTimeout(this._t);this._t=setTimeout(function(){t.innerHTML='Minhas Demandas';},2000);">
                 <i class="fas fa-clipboard-list"></i>
                 <span>Minhas Demandas</span>
             </button>
-            <div id="demandasAviso" class="demandas-aviso" hidden>Em breve.</div>
         </div>
     </div>
 
