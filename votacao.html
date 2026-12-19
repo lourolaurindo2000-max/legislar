@@ -811,6 +811,13 @@ function sairEncerrada(){
   if(saindoEnc) return; saindoEnc = true;
   setTimeout(() => { if(encerradaRecente(E()) && !emCurso(E())) location.href = 'dashboard.html'; else saindoEnc = false; }, 3000);
 }
+/* votação da matéria encerrada pela Mesa: o tablet mostra o resultado por 3 s e volta para a página inicial
+   (quando a próxima matéria abrir, o painel traz o tablet de volta para a tela de voto) */
+let saindoVot = false;
+function sairVotEncerrada(){
+  if(saindoVot) return; saindoVot = true;
+  setTimeout(() => { const e = E(); if(e.votacao === 'encerrada' && !e.pautaConcluida && !document.querySelector('#modalRoot .modal')) location.href = 'dashboard.html'; else saindoVot = false; }, 3000);
+}
 function voltarAoDashboard(){
   if(TELA_OK) return;
   if(emCurso(E())) return;            // não tira o vereador no meio de uma votação (nem no desempate)
@@ -1798,12 +1805,9 @@ async function votar(voto){
     const som = voto==='sim' ? 'urna' : voto==='nao' ? 'reprova' : 'bip';
     if(gravou !== 'pendente') Store.set('som', {tipo:som, em:agora(), n:Math.floor(Math.random()*1e9)}).catch(()=>{});
     toast(gravou === 'pendente' ? 'Voto guardado no tablet. Será enviado assim que a internet voltar.' : 'Voto registrado.');
-    /* depois de confirmar o voto, mostra "Voto registrado" por 3 s e volta sozinho para a tela de vereadores (sem apertar Sair) */
-    clearTimeout(saidaVotoT);
-    saidaVotoT = setTimeout(() => { saidaVotoT = null;
-      const e2 = E();
-      if(e2.votacao === 'desempate' && e2.presidente === vid){ const m2 = pautaAtual(); if(m2) autoPresFeito = chaveAuto(e2, m2); return; }   /* empate: o Presidente fica na tela para desempatar */
-      if(ls.get('vp_vid') === vid) sairVereador(); }, 3000);
+    /* depois de confirmar o voto, o tablet fica nesta tela mostrando o voto até a Mesa encerrar a votação;
+       ao encerrar, volta para a página inicial (sairVotEncerrada). Pedido do usuário, 18/12/2026. */
+    clearTimeout(saidaVotoT); saidaVotoT = null;
   } finally { voting = false; }
 }
 
@@ -2083,7 +2087,7 @@ const Mensagens = (() => {
   if(Store.db) carregarCache();   /* sem internet: começa com o último estado conhecido deste aparelho */
   CACHE_PRONTO = true;
   render();
-  Store.watchDoc('sessao/atual', d => { S.estado = d; render(); if(EH_TABLET && !TELA_OK) voltarAoDashboard(); if(EH_TABLET && d && d.pautaConcluida) sairConcluido(); if(EH_TABLET && d && encerradaRecente(d)) sairEncerrada(); });
+  Store.watchDoc('sessao/atual', d => { S.estado = d; render(); if(EH_TABLET && !TELA_OK) voltarAoDashboard(); if(EH_TABLET && d && d.pautaConcluida) sairConcluido(); if(EH_TABLET && d && encerradaRecente(d)) sairEncerrada(); if(EH_TABLET && d && d.votacao === 'encerrada' && !d.pautaConcluida) sairVotEncerrada(); });
   Store.watchCol('login', list => { S.login = porId(list); render(); });
   Store.watchCol('presenca', list => { S.presenca = porId(list); render(); });
   Store.watchCol('votos', list => { S.votos = list; render(); });
