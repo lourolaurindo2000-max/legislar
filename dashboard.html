@@ -585,14 +585,14 @@
                 { chaves: ['anotac', 'anotaç', 'nota', 'anotar', 'vereador'],
                   resp: 'Em <b>Anotações do Vereador</b> você pode escrever e consultar suas anotações durante as sessões.' },
                 { chaves: ['contato', 'desenvolvedor', 'humano', 'atendente', 'falar com', 'suporte humano', 'andre', 'andré'],
-                  resp: 'Para falar com uma pessoa, procure o desenvolvedor do sistema, <b>André Almeida</b> — <b>(73) 98244-4865</b>.' },
+                  resp: 'Para falar com uma pessoa, procure <b>André Almeida</b> — <b>(73) 98244-4865</b>.' },
                 { chaves: ['obrigad', 'valeu', 'show', 'otimo', 'ótimo', 'resolveu'],
                   resp: 'Por nada! 😊 Se precisar de algo mais, é só chamar.' },
                 { chaves: ['oi', 'ola', 'olá', 'bom dia', 'boa tarde', 'boa noite'],
                   resp: 'Olá! 👋 Como posso ajudar você hoje?' }
             ];
 
-            var SUGESTOES = ['Página não abre', 'Sistema lento', 'Tela cheia', 'Instalar no celular', 'Assistir sessões', 'Falar com o desenvolvedor'];
+            var SUGESTOES = ['Página não abre', 'Sistema lento', 'Tela cheia', 'Instalar no celular', 'Assistir sessões', 'Falar com o suporte'];
 
             function normalizar(t) {
                 return t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -611,7 +611,7 @@
                     if (n > pontos) { pontos = n; melhor = item; }
                 });
                 return melhor ? melhor.resp :
-                    'Não tenho certeza sobre isso. 🤔 Tente descrever de outra forma ou escolha um dos assuntos abaixo. Se preferir, procure o desenvolvedor do sistema, <b>André Almeida</b> — <b>(73) 98244-4865</b>.';
+                    'Não tenho certeza sobre isso. 🤔 Tente descrever de outra forma ou escolha um dos assuntos abaixo. Se preferir, procure <b>André Almeida</b> — <b>(73) 98244-4865</b>.';
             }
 
             function addMsg(html, quem) {
