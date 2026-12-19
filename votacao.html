@@ -995,7 +995,9 @@ const pautaOrdenada = () => [...S.pauta].sort((a,b) => (a.ordem||0) - (b.ordem||
 const VIEWS = ['v-inicio','v-op-login','v-operador','v-ver-login','v-vereador','v-telao'];
 /* Tablet / celular (tela de toque sem mouse ou touchpad): só a parte do vereador (Aprovar, Reprovar, Abster).
    O Operador é só o notebook; o Telão é só a Smart TV. */
-const EH_TABLET = (() => { try{ return navigator.maxTouchPoints > 0 && (!matchMedia('(any-pointer: fine)').matches || matchMedia('(pointer: coarse)').matches || /Android|iPad|iPhone|Mobile/i.test(navigator.userAgent || '')); }catch(e){ return false; } })();
+/* pld_tab_ver = '1': aparelho de toque já vinculado a um vereador (gravado pelo painel/dashboard).
+   Garante o tablet mesmo quando o palpite pela tela erra (ex.: tablet com caneta, teclado ou "versão para computador"). */
+const EH_TABLET = (() => { try{ return navigator.maxTouchPoints > 0 && (!matchMedia('(any-pointer: fine)').matches || matchMedia('(pointer: coarse)').matches || /Android|iPad|iPhone|Mobile/i.test(navigator.userAgent || '') || localStorage.getItem('pld_tab_ver') === '1'); }catch(e){ return false; } })();
 /* Smart TV (pedido do usuário, 14/11/2026): o controle remoto não acessa Operador nem Vereador — só o Telão.
    TV = dentro do quadro da TV no painel, navegador de TV, ou marcada como TV (pld_tv) sem toque e sem mouse. */
 const EH_TV = (() => {
