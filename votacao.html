@@ -711,7 +711,7 @@ html.sessao-real #btnTela{display:none!important}  /* sessão real: o vereador n
       </div>
       <div id="tvBody"></div>
       <div class="tvfoot"><span id="tvFootL"></span><span class="row"><button id="tvFull">Tela cheia</button><a href="#inicio" style="color:inherit">Sair</a></span></div>
-      <div class="tvcred"><span>&copy; Direitos reservados — Sistema (PLD) Plenário Legislativo Digital (Lei nº 9.610/1998)<span class="pt"></span>Versão 1.1</span><button type="button" class="tvsair" id="tvSair" title="Voltar para a página do Legislar">Sair</button></div>
+      <div class="tvcred"><span>&copy; Todos os direitos reservados a André Almeida — Desenvolvedor do Sistema (PLD) Plenário Legislativo Digital (Lei nº 9.610/1998)<span class="pt"></span>Versão 1.1</span><button type="button" class="tvsair" id="tvSair" title="Voltar para a página do Legislar">Sair</button></div>
     </div>
   </div>
 </div>
@@ -988,9 +988,7 @@ const pautaOrdenada = () => [...S.pauta].sort((a,b) => (a.ordem||0) - (b.ordem||
 const VIEWS = ['v-inicio','v-op-login','v-operador','v-ver-login','v-vereador','v-telao'];
 /* Tablet / celular (tela de toque sem mouse ou touchpad): só a parte do vereador (Aprovar, Reprovar, Abster).
    O Operador é só o notebook; o Telão é só a Smart TV. */
-/* pld_tab_ver = '1': aparelho de toque já vinculado a um vereador (gravado pelo painel/dashboard).
-   Garante o tablet mesmo quando o palpite pela tela erra (ex.: tablet com caneta, teclado ou "versão para computador"). */
-const EH_TABLET = (() => { try{ return navigator.maxTouchPoints > 0 && (!matchMedia('(any-pointer: fine)').matches || matchMedia('(pointer: coarse)').matches || /Android|iPad|iPhone|Mobile/i.test(navigator.userAgent || '') || localStorage.getItem('pld_tab_ver') === '1'); }catch(e){ return false; } })();
+const EH_TABLET = (() => { try{ return navigator.maxTouchPoints > 0 && (!matchMedia('(any-pointer: fine)').matches || matchMedia('(pointer: coarse)').matches || /Android|iPad|iPhone|Mobile/i.test(navigator.userAgent || '')); }catch(e){ return false; } })();
 /* Smart TV (pedido do usuário, 14/11/2026): o controle remoto não acessa Operador nem Vereador — só o Telão.
    TV = dentro do quadro da TV no painel, navegador de TV, ou marcada como TV (pld_tv) sem toque e sem mouse. */
 const EH_TV = (() => {
@@ -1800,9 +1798,12 @@ async function votar(voto){
     const som = voto==='sim' ? 'urna' : voto==='nao' ? 'reprova' : 'bip';
     if(gravou !== 'pendente') Store.set('som', {tipo:som, em:agora(), n:Math.floor(Math.random()*1e9)}).catch(()=>{});
     toast(gravou === 'pendente' ? 'Voto guardado no tablet. Será enviado assim que a internet voltar.' : 'Voto registrado.');
-    /* depois de confirmar o voto, o tablet fica na tela do próprio vereador com "Voto registrado" (bloqueada até o encerramento);
-       não volta mais para "Toque no seu nome" (pedido do usuário, 18/12/2026). Quando a Mesa abre a próxima matéria, os botões voltam ali mesmo. */
-    clearTimeout(saidaVotoT); saidaVotoT = null;
+    /* depois de confirmar o voto, mostra "Voto registrado" por 3 s e volta sozinho para a tela de vereadores (sem apertar Sair) */
+    clearTimeout(saidaVotoT);
+    saidaVotoT = setTimeout(() => { saidaVotoT = null;
+      const e2 = E();
+      if(e2.votacao === 'desempate' && e2.presidente === vid){ const m2 = pautaAtual(); if(m2) autoPresFeito = chaveAuto(e2, m2); return; }   /* empate: o Presidente fica na tela para desempatar */
+      if(ls.get('vp_vid') === vid) sairVereador(); }, 3000);
   } finally { voting = false; }
 }
 

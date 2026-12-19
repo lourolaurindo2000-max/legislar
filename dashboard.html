@@ -805,10 +805,8 @@
             } else {
                 // ---------- Tablet: a Votação Plenária só é aberta pelo operador no notebook ----------
                 var ehTablet = false;
-                // pld_tab_ver: aparelho de toque já vinculado a um vereador na Votação (vale mesmo se o palpite pela tela errar,
-                // ex.: tablet com caneta, teclado ou "versão para computador" — caso do tablet do Presidente, 18/12/2026)
-                try { ehTablet = navigator.maxTouchPoints > 0 && (!matchMedia('(any-pointer: fine)').matches || matchMedia('(pointer: coarse)').matches || /Android|iPad|iPhone|Mobile/i.test(navigator.userAgent || '') || localStorage.getItem('pld_tab_ver') === '1'); } catch (e) {}
-                function ativarTablet() {
+                try { ehTablet = navigator.maxTouchPoints > 0 && (!matchMedia('(any-pointer: fine)').matches || matchMedia('(pointer: coarse)').matches || /Android|iPad|iPhone|Mobile/i.test(navigator.userAgent || '')); } catch (e) {}
+                if (ehTablet) {
                     var cardVot = document.querySelector('.grid-menu a.card[href^="votacao.html"]');
                     if (cardVot) {
                         seloBloqueio(cardVot);
@@ -846,19 +844,6 @@
                     // Modo de ensaio desligado = sessão real: o tablet mostra a capa "Toque para começar" (tela cheia)
                     rt.ref('legislar/votacao/config/ensaio').on('value', function (s) { var v = s.val(); if (window.CapaTablet) CapaTablet.set(!!(v && v.ligado)); });
                 }
-                if (ehTablet) ativarTablet();
-                else if (navigator.maxTouchPoints > 0) {
-                    // aparelho de toque não reconhecido como tablet: se já está vinculado a um vereador na Votação, é tablet de vereador
-                    var meuDev = null; try { meuDev = localStorage.getItem('vp_dev'); } catch (e) {}
-                    if (meuDev) rt.ref('legislar/votacao/aparelhos').once('value', function (s) {
-                        try { var u = firebase.auth().currentUser; if (u && /^mesa@/i.test(u.email || '')) return; } catch (e) {}   // notebook da Mesa nunca
-                        var a = s.val() || {}, k;
-                        for (k in a) if (a[k] && a[k].dev === meuDev) {
-                            try { localStorage.setItem('pld_tab_ver', '1'); } catch (e) {}
-                            ehTablet = true; ativarTablet(); return;
-                        }
-                    }, function () {});
-                }
                 // ---------- Notebook / computador: ao abrir um dos 4 sistemas, a TV abre junto ----------
                 var abriuDaqui = false, voltarT = null;
                 Array.prototype.forEach.call(document.querySelectorAll('.grid-menu a.card'), function (a) {
@@ -866,7 +851,6 @@
                     if (!PAGINAS[arq]) return;
                     if (ehTablet) return;   // tablet nunca muda a Smart TV
                     a.addEventListener('click', function () {
-                        if (ehTablet) return;   // tablet reconhecido depois de carregar (vínculo da Votação)
                         a.href = arq + '?v=' + Date.now();   // sempre abre a versão mais nova do sistema
                         if (arq === 'sistema_sorteio.html') {
                             // Sorteio novo: limpa os vereadores do sorteio anterior (TV e tablets mostram só o brasão)
