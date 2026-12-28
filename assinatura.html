@@ -997,7 +997,7 @@ const AoVivo = {
       const pts = obterPontos(ata), marcas = {};
       vagas(ata).forEach(v => { const e = pts[v.k];
         if (e && paginaAlvo(nPag, e) === nPag) marcas[v.vk] = {fx: Math.round(e.fx * 10000) / 10000, fy: Math.round(e.fy * 10000) / 10000, b: BAIXAR_ASSIN[v.vk] || 0}; });
-      if (!Object.keys(marcas).length) return null;
+      if (!Object.keys(marcas).length && !/posse/i.test(ata.titulo || "")) return null;   // termo de posse: a página vai sempre ao telão
       const ref = Store.db.ref(`${RAIZ}/telao/${ata.id}`);
       ref.child("pdfHash").once("value").then(s => {
         if (s.val() === ata.pdfHash) return;   // já enviada por outro aparelho

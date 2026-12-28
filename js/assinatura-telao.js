@@ -21,6 +21,7 @@
   var VELHO_ASSINANDO = 15 * 60 * 1000;   // "assinando" esquecido há mais de 15 min não aparece
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function ehPosse(v) { return /posse/i.test((v && v.titulo) || ''); }   // termo de posse: página completa, na altura toda do telão
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
   var caixa, papel, cv, ctx, assinBox, nomeEl, cargoEl, tituloEl, statusEl, sessaoAtual = '', fimT = null, revT = null, faseAtual = '';
@@ -73,7 +74,7 @@
     caixa.innerHTML =
       '<div class="at-pg" id="atPg"><img class="at-fol" id="atPgImg" alt=""><div id="atPgM"></div></div>' +
       '<div class="at-lado" id="atLado">' +
-      '<div class="at-topo"><img src="img/brasao.png" alt=""><span class="at-rot">Assinatura da Ata</span><span class="at-tit" id="atTit"></span></div>' +
+      '<div class="at-topo"><img src="img/brasao.png" alt=""><span class="at-rot" id="atRot">Assinatura da Ata</span><span class="at-tit" id="atTit"></span></div>' +
       '<div class="at-papel"><div class="at-area"><canvas id="atCv"></canvas><div class="at-assin" id="atAssin"></div></div>' +
       '<div class="at-linha"></div><div class="at-nome" id="atNome"></div><div class="at-cargo" id="atCargo"></div></div>' +
       '<div class="at-status" id="atStatus"></div><div class="at-conta" id="atConta"></div></div>';
@@ -133,20 +134,21 @@
 
   function renderPagina() {
     var v = vAtual;
-    var ok = !!(v && v.marcas && PAG && PAG.ata === v.ata);
+    var posse = ehPosse(v), marcas = (v && v.marcas) || {};
+    var ok = !!(v && (v.marcas || posse) && PAG && PAG.ata === v.ata);
     aulas(null, ok);
     if (!ok) { ladoEl.style.left = ''; contaEl.innerHTML = ''; return; }
     var vw = W.innerWidth || D.documentElement.clientWidth, vh = W.innerHeight || D.documentElement.clientHeight;
-    var H = vh * 0.92, Wp = H * PAG.w / PAG.h;
+    var H = posse ? vh : vh * 0.92, Wp = H * PAG.w / PAG.h;
     if (Wp > vw * 0.5) { Wp = vw * 0.5; H = Wp * PAG.h / PAG.w; }
     pgEl.style.width = Math.round(Wp) + 'px'; pgEl.style.height = Math.round(H) + 'px'; pgEl.style.top = Math.round((vh - H) / 2) + 'px';
     if (pgImgSrc !== PAG.img) { pgImg.src = PAG.img; pgImgSrc = PAG.img; }
     ladoEl.style.left = Math.round(vw * 0.03 + Wp + vw * 0.01) + 'px';
     var alt = Math.max(8, Wp * 0.042), html = '', n = 0, novas = [], k;
     for (k in SIGS) if (SIGS.hasOwnProperty(k) && SIGS[k]) n++;
-    for (k in v.marcas) {
-      if (!v.marcas.hasOwnProperty(k)) continue;
-      var m = v.marcas[k], s = SIGS[k], pos = 'left:' + (m.fx * 100) + '%;top:' + (m.fy * 100) + '%;';
+    for (k in marcas) {
+      if (!marcas.hasOwnProperty(k)) continue;
+      var m = marcas[k], s = SIGS[k], pos = 'left:' + (m.fx * 100) + '%;top:' + (m.fy * 100) + '%;';
       if (s && s.img) {
         var desce = Math.round((0.82 - (+m.b || 0)) * 100), nova = !vistas[k];
         if (nova) { vistas[k] = true; novas.push({ k: k, img: s.img }); }
@@ -246,6 +248,7 @@
       sessaoAtual = v.sessao; faseAtual = '';
       assinBox.innerHTML = ''; clearInterval(revT);
     }
+    D.getElementById('atRot').innerHTML = ehPosse(v) ? 'Termo de Posse' : 'Assinatura da Ata';
     tituloEl.innerHTML = esc(v.titulo || 'Ata') + (v.numero ? ' · Nº ' + esc(v.numero) : '');
     nomeEl.innerHTML = esc(v.nome || '');
     cargoEl.innerHTML = esc(v.cargo || '');
