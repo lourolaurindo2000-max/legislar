@@ -107,6 +107,104 @@
     caixa.className = (ligado ? 'on' : '') + (comPag ? ' compag' : '');
   }
 
+  // ---------- Folha no tamanho ideal: tira as margens brancas e, se a ata tem mais de uma página, junta
+  // o começo da primeira página (cabeçalho, título e primeiro parágrafo) com as linhas de assinatura da última ----------
+  // Faixas de texto da imagem: [{y0,y1,x0,x1}] de cima para baixo, em pontos da imagem
+  function faixas(im, w, h) {
+    var c = D.createElement('canvas'); c.width = w; c.height = h;
+    var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h);
+    var d = g.getImageData(0, 0, w, h).data, r = [], cur = null, x, y, i, n, a, b;
+    for (y = 0; y < h; y++) {
+      n = 0; a = -1; b = -1;
+      for (x = 0; x < w; x++) { i = (y * w + x) * 4; if (d[i] + d[i + 1] + d[i + 2] < 540) { n++; if (a < 0) a = x; b = x; } }
+      if (n > 1) {
+        if (!cur) { cur = { y0: y, y1: y, x0: a, x1: b }; r.push(cur); }
+        else { cur.y1 = y; if (a < cur.x0) cur.x0 = a; if (b > cur.x1) cur.x1 = b; }
+      } else cur = null;
+    }
+    return r;
+  }
+  function limites(fs) {
+    var o = { x0: 1e9, x1: 0, y0: 1e9, y1: 0 };
+    for (var i = 0; i < fs.length; i++) { o.x0 = Math.min(o.x0, fs[i].x0); o.x1 = Math.max(o.x1, fs[i].x1); o.y0 = Math.min(o.y0, fs[i].y0); o.y1 = Math.max(o.y1, fs[i].y1); }
+    return o;
+  }
+  // Fim do primeiro parágrafo: depois de 2 ou mais linhas cheias, a primeira linha curta encostada à esquerda
+  function fimDoComeco(fs, lim, w, h) {
+    var larg = lim.x1 - lim.x0, max = lim.y0 + larg * 0.85, cheias = 0, ult = null, i, f;
+    for (i = 0; i < fs.length; i++) {
+      f = fs[i];
+      if (f.y1 > max) break;
+      ult = f;
+      if (f.y1 - f.y0 < h * 0.004) continue;                       // ponto, acento ou risco solto
+      var esq = f.x0 - lim.x0 < larg * 0.04, dir = lim.x1 - f.x1 < larg * 0.04;
+      if (esq && dir) cheias++;
+      else if (esq && cheias >= 2) return { y: f.y1, cortado: false };
+      else cheias = 0;
+    }
+    return ult ? { y: ult.y1, cortado: i < fs.length } : null;
+  }
+  // Começo do bloco de assinaturas: a linha "PLENÁRIO DA CÂMARA…" logo acima da primeira assinatura
+  function inicioAssin(fs, yLin, h) {
+    var i, k = -1;
+    for (i = 0; i < fs.length; i++) if (fs[i].y0 <= yLin + h * 0.004) k = i;
+    if (k < 0) return null;
+    while (k > 0 && yLin - fs[k].y0 < h * 0.008) k--;              // a faixa da própria linha ("Presidente: ____")
+    var y = fs[k].y0;
+    if (yLin - fs[k].y1 < h * 0.006 && k > 0) { k--; y = fs[k].y0; }   // rótulo na mesma altura da linha: o título está acima
+    if (k > 0 && y - fs[k - 1].y1 < h * 0.007) y = fs[k - 1].y0;    // título em duas linhas
+    return y;
+  }
+  function carregar(src, cb) {
+    var im = new Image(), feito = false;
+    function fim(v) { if (!feito) { feito = true; cb(v); } }
+    im.onload = function () { fim(im); }; im.onerror = function () { fim(null); };
+    setTimeout(function () { fim(null); }, 6000);
+    im.src = src;
+  }
+  // Devolve em p.comp a folha montada e como levar a posição da assinatura da página para ela. Qualquer falha: página inteira, como antes.
+  function compor(p, marcas, cb) {
+    carregar(p.img, function (im) {
+      if (!im) return cb();
+      if (p.topo && p.topo.img) carregar(p.topo.img, function (t) { montarFolha(p, marcas, im, t); cb(); });
+      else { montarFolha(p, marcas, im, null); cb(); }
+    });
+  }
+  function montarFolha(p, marcas, im, top) {
+    try {
+      var w = p.w, h = p.h, fs = faixas(im, w, h), L = limites(fs), k, yl = 1e9, c = D.createElement('canvas'), g, m = Math.round(w * 0.035);
+      if (!fs.length || L.x1 - L.x0 < w * 0.3) return;
+      for (k in marcas) if (marcas.hasOwnProperty(k)) yl = Math.min(yl, marcas[k].fy * h);
+      if (yl > h) return;
+      var ini = null, T = null, e = 1, hT = 0;
+      if (top) {
+        var tw = +p.topo.w, th = +p.topo.h, ft = faixas(top, tw, th), lt = limites(ft), fc = ft.length ? fimDoComeco(ft, lt, tw, th) : null;
+        ini = inicioAssin(fs, yl, h);
+        if (fc && ini !== null) {
+          e = (w / tw); T = { x0: lt.x0, x1: lt.x1, y0: lt.y0, y1: fc.y + 3, cortado: fc.cortado };
+          hT = Math.round((T.y1 - T.y0) * e);
+        }
+      }
+      var y0 = T ? ini : L.y0;
+      var x0 = T ? Math.min(L.x0, T.x0 * e) : L.x0, x1 = T ? Math.max(L.x1, T.x1 * e) : L.x1;
+      var vao = T ? Math.round(h * 0.018) : 0;
+      x0 = Math.max(0, Math.floor(x0 - m)); x1 = Math.min(w, Math.ceil(x1 + m));
+      var W2 = x1 - x0, hS = Math.ceil(L.y1 - y0) + 2, dy = m + hT + vao;   // dy: onde o bloco da última página começa na folha
+      c.width = W2; c.height = dy + hS + m;
+      g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      if (T) {
+        g.drawImage(top, x0 / e, T.y0, W2 / e, T.y1 - T.y0, 0, m, W2, hT);
+        if (T.cortado) {   // parágrafo maior que o espaço: termina desbotando, para não parecer o fim do texto
+          var gr = g.createLinearGradient(0, m + hT - h * 0.05, 0, m + hT);
+          gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,255,255,1)');
+          g.fillStyle = gr; g.fillRect(0, m + hT - h * 0.05, W2, h * 0.05 + 1);
+        }
+      }
+      g.drawImage(im, x0, y0, W2, hS, 0, dy, W2, hS);
+      p.comp = { img: c.toDataURL('image/jpeg', 0.92), w: c.width, h: c.height, x0: x0, y0: y0, dy: dy };
+    } catch (err) { p.comp = null; }
+  }
+
   // ---------- Ata assinada: última página com as assinaturas nas linhas ----------
   function ouvirAta(id) {
     if (!DB || id === ataOuvida) return;
@@ -118,8 +216,10 @@
     refTelao = DB.ref(RAIZ + '/telao/' + id);
     refTelao.on('value', function (s) {
       var p = s.val();
-      PAG = p && p.img ? { img: p.img, w: +p.w || 1000, h: +p.h || 1414, ata: id } : null;
-      if (vAtual) renderPagina();
+      var nv = p && p.img ? { img: p.img, w: +p.w || 1000, h: +p.h || 1414, ata: id, topo: p.topo } : null;
+      var mc = vAtual && vAtual.marcas;
+      function pronta() { if (id !== ataOuvida) return; PAG = nv; if (vAtual) renderPagina(); }
+      if (nv && mc && !ehPosse(vAtual)) compor(nv, mc, pronta); else pronta();   // termo de posse: página inteira, como sempre
     });
     refSigs = DB.ref(RAIZ + '/atas/' + id + '/assinaturas');
     refSigs.on('value', function (s) {
@@ -139,16 +239,20 @@
     aulas(null, ok);
     if (!ok) { ladoEl.style.left = ''; contaEl.innerHTML = ''; return; }
     var vw = W.innerWidth || D.documentElement.clientWidth, vh = W.innerHeight || D.documentElement.clientHeight;
-    var H = posse ? vh : vh * 0.92, Wp = H * PAG.w / PAG.h;
-    if (Wp > vw * 0.5) { Wp = vw * 0.5; H = Wp * PAG.h / PAG.w; }
+    var F = (!posse && PAG.comp) || PAG, max = F === PAG ? 0.5 : 0.61;   // folha montada: ocupa a altura toda e mais largura
+    var H = posse ? vh : vh * (F === PAG ? 0.92 : 0.965), Wp = H * F.w / F.h;
+    if (Wp > vw * max) { Wp = vw * max; H = Wp * F.h / F.w; }
     pgEl.style.width = Math.round(Wp) + 'px'; pgEl.style.height = Math.round(H) + 'px'; pgEl.style.top = Math.round((vh - H) / 2) + 'px';
-    if (pgImgSrc !== PAG.img) { pgImg.src = PAG.img; pgImgSrc = PAG.img; }
-    ladoEl.style.left = Math.round(vw * 0.03 + Wp + vw * 0.01) + 'px';
-    var alt = Math.max(8, Wp * 0.042), html = '', n = 0, novas = [], k;
+    if (pgImgSrc !== F.img) { pgImg.src = F.img; pgImgSrc = F.img; }
+    pgEl.style.left = (F === PAG ? vw * 0.03 : vw * 0.016) + 'px';
+    ladoEl.style.left = Math.round((F === PAG ? vw * 0.03 : vw * 0.016) + Wp + vw * 0.01) + 'px';
+    var alt = Math.max(8, Wp * PAG.w / F.w * 0.042), html = '', n = 0, novas = [], k;
     for (k in SIGS) if (SIGS.hasOwnProperty(k) && SIGS[k]) n++;
     for (k in marcas) {
       if (!marcas.hasOwnProperty(k)) continue;
-      var m = marcas[k], s = SIGS[k], pos = 'left:' + (m.fx * 100) + '%;top:' + (m.fy * 100) + '%;';
+      var m = marcas[k], s = SIGS[k], fx = m.fx, fy = m.fy;
+      if (F !== PAG) { fx = (m.fx * PAG.w - F.x0) / F.w; fy = (m.fy * PAG.h - F.y0 + F.dy) / F.h; }
+      var pos = 'left:' + (fx * 100) + '%;top:' + (fy * 100) + '%;';
       if (s && s.img) {
         var desce = Math.round((0.82 - (+m.b || 0)) * 100), nova = !vistas[k];
         if (nova) { vistas[k] = true; novas.push({ k: k, img: s.img }); }
