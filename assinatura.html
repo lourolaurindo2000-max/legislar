@@ -1001,10 +1001,17 @@ const AoVivo = {
       const ref = Store.db.ref(`${RAIZ}/telao/${ata.id}`);
       ref.child("pdfHash").once("value").then(s => {
         if (s.val() === ata.pdfHash) return;   // já enviada por outro aparelho
-        const f = Math.min(1, 1500 / c.height), t = document.createElement("canvas");
-        t.width = Math.round(c.width * f); t.height = Math.round(c.height * f);
-        const g = t.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, t.width, t.height); g.drawImage(c, 0, 0, t.width, t.height);
-        return ref.set({img: t.toDataURL("image/jpeg", 0.82), w: t.width, h: t.height, pdfHash: ata.pdfHash || ""});
+        const foto = cv => {
+          const f = Math.min(1, 1500 / cv.height), t = document.createElement("canvas");
+          t.width = Math.round(cv.width * f); t.height = Math.round(cv.height * f);
+          const g = t.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, t.width, t.height); g.drawImage(cv, 0, 0, t.width, t.height);
+          return {img: t.toDataURL("image/jpeg", 0.82), w: t.width, h: t.height};
+        };
+        const dados = Object.assign(foto(c), {pdfHash: ata.pdfHash || ""});
+        // ata com mais de uma página: manda também a primeira, para o telão juntar o começo da ata com as linhas de assinatura
+        let topo = null;
+        try { const c1 = nPag > 1 && box.querySelector('.pagWrap[data-pagina="1"] canvas'); if (c1 && c1.width) topo = foto(c1); } catch(e){}
+        return topo ? ref.set(Object.assign({topo}, dados)).catch(() => ref.set(dados)) : ref.set(dados);
       }).catch(() => {});
       return {marcas};
     } catch(e){ return null; }
